@@ -90,8 +90,9 @@ require_once $root . '/app/bootstrap.php';
 <div class="modal fade" id="checkoutModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
 <div class="modal-header"><h5 class="modal-title">ชำระเงิน</h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
 <div class="modal-body">
-<div class="cardx p-3 mb-3"><div class="muted small">ยอดชำระรวม</div><div class="fs-3 fw-bold" id="checkoutTotal">฿0.00</div><div class="small muted mt-2">โอนเงินเข้าบัญชีกลางของแพลตฟอร์มตามข้อมูลที่ Admin แจ้งไว้ จากนั้นแนบสลิปเพื่อให้ตรวจสอบ</div></div>
-<label class="form-label">ที่อยู่จัดส่ง</label><textarea id="shippingAddress" class="form-control mb-3" rows="3" placeholder="ชื่อผู้รับ เบอร์โทร ที่อยู่..." required></textarea>
+<div class="cardx p-3 mb-3"><div class="muted small">ยอดชำระรวม</div><div class="fs-3 fw-bold" id="checkoutTotal">฿0.00</div></div>
+<div class="cardx p-3 mb-3" id="paymentInstructions"><div class="fw-semibold mb-2">บัญชีรับชำระของแพลตฟอร์ม</div><div class="small muted">ผู้ดูแลระบบยังไม่ได้ตั้งค่าบัญชีรับเงิน กรุณาติดต่อแพลตฟอร์มก่อนโอนเงิน</div></div>
+<label class="form-label">ที่อยู่จัดส่ง</label><textarea id="shippingAddress" class="form-control mb-3" rows="2" readonly></textarea>
 <label class="form-label">สลิปโอนเงิน</label><input type="file" id="paymentSlip" class="form-control" accept="image/png,image/jpeg,image/webp">
 <div id="checkoutRef" class="small muted mt-2"></div>
 </div>
@@ -160,6 +161,8 @@ async function init(){
  const theme=localStorage.getItem('mini-theme')||'dark';document.documentElement.setAttribute('data-bs-theme',theme);
  document.getElementById('themeIcon').className=theme==='dark'?'bi bi-moon-stars':'bi bi-sun';
  const initData=await callApi('init',null,'GET');csrf=initData.csrf;currentUser=initData.user;document.getElementById('brandName').textContent=initData.platform.name;
+ const pay=initData.payment||{};
+ document.getElementById('paymentInstructions').innerHTML='<div class="fw-semibold mb-2">บัญชีรับชำระของแพลตฟอร์ม</div><div class="small">ธนาคาร: '+esc(pay.bank_name||'-')+'</div><div class="small">ชื่อบัญชี: '+esc(pay.account_name||'-')+'</div><div class="small">เลขบัญชี: <strong>'+esc(pay.account_no||'-')+'</strong></div><div class="small">พร้อมเพย์: <strong>'+esc(pay.promptpay_id||'-')+'</strong></div>'+(pay.qr_image_url?'<img src="'+esc(pay.qr_image_url)+'" alt="Payment QR" style="max-width:190px;width:100%;margin-top:12px;border-radius:12px">':'')+'<div class="small muted mt-2">กรุณาตรวจสอบยอดเงินก่อนโอน และแนบสลิปเพื่อให้ Admin ตรวจสอบ</div>';
  renderShell();await loadStore();
 }
 async function loadStore(){await safe(async()=>{products=await callApi('products',{},'GET');categories=await callApi('categories',{},'GET');renderStore()})}
@@ -189,18 +192,17 @@ async function checkout(){
  if(currentUser.role!=='customer'){toast('กรุณาเข้าสู่ระบบด้วยบัญชีลูกค้า','warning');return}
  const items=Object.entries(cart).map(([product_id,quantity])=>({product_id,quantity}));
  const requestKey=crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random();
- const result=await safe(()=>callApi('checkout',{items,shipping_address:'รอกรอกที่อยู่',request_key:requestKey}));
+ const {value:address}=await Swal.fire({title:'ที่อยู่จัดส่ง',input:'textarea',inputPlaceholder:'ชื่อผู้รับ เบอร์โทร และที่อยู่จัดส่ง',showCancelButton:true,confirmButtonText:'ดำเนินการต่อ',cancelButtonText:'ยกเลิก',inputValidator:v=>!v||!v.trim()?'กรุณากรอกที่อยู่จัดส่ง':undefined});
+ if(!address)return;
+ const result=await safe(()=>callApi('checkout',{items,shipping_address:address.trim(),request_key:requestKey}));
  if(!result)return;
  activeCheckout=result;document.getElementById('checkoutTotal').textContent=money(result.total_amount);document.getElementById('checkoutRef').textContent='Checkout ID: '+result.checkout_id;
- modal('cartModal').hide();modal('checkoutModal').show();
- document.getElementById('shippingAddress').value='';
+ modal('cartModal').hide();document.getElementById('shippingAddress').value=address.trim();modal('checkoutModal').show();
 }
 async function submitPayment(){
  if(!activeCheckout)return;
- const address=document.getElementById('shippingAddress').value.trim();const file=document.getElementById('paymentSlip').files[0];
- if(!address){toast('กรุณากรอกที่อยู่จัดส่งก่อน','warning');return}
+ const file=document.getElementById('paymentSlip').files[0];
  if(!file){toast('กรุณาแนบสลิปโอนเงิน','warning');return}
- // Save address to all split child orders through the checkout update endpoint in later release; use current checkout data field at creation.
  const form=new FormData();form.append('checkout_id',activeCheckout.checkout_id);form.append('slip',file);
  const result=await safe(()=>callApi('uploadSlip',form,'POST',true));if(!result)return;
  modal('checkoutModal').hide();cart={};renderCartCount();document.getElementById('paymentSlip').value='';toast(result.message||'ส่งสลิปแล้ว');await loadPage('orders');
