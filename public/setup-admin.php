@@ -62,9 +62,15 @@ async function boot(){
   const init=await readJson(await fetch('api.php?action=init',{credentials:'same-origin'}));
   csrfToken=init.csrf||'';
   const status=await readJson(await fetch('api.php?action=setup-status',{credentials:'same-origin'}));
-  if(status.has_users){showState('ระบบมีบัญชีผู้ใช้แล้ว จึงปิดการสร้างเจ้าของระบบเริ่มต้น\nกลับไปหน้าเข้าสู่ระบบเพื่อใช้งานบัญชีที่มีอยู่');return}
-  if(!status.setup_token_configured){showState('ยังไม่ได้กำหนด APP_SETUP_TOKEN ใน Vercel Environment Variables กรุณาเพิ่ม Secret ที่มีความยาวอย่างน้อย 32 ตัวอักษร แล้ว Redeploy','error');return}
-  showState('ตรวจสอบแล้ว: พร้อมสร้างบัญชีเจ้าของระบบ');
+  if(!status.database_connected || !status.drive_configured){
+   showState('ยังไม่ได้เชื่อมต่อ Google Sheets และ Google Drive ให้ครบ กรุณาตั้งค่าก่อนสร้างบัญชีเจ้าของระบบ','error');
+   document.getElementById('after').classList.remove('d-none');
+   document.getElementById('after').innerHTML='<a class="btn btn-primary w-100" href="/setup.php">ไปหน้าตั้งค่าการเชื่อมต่อ</a>';
+   return;
+  }
+  if(status.has_users){showState('ระบบมีบัญชีผู้ใช้แล้ว จึงปิดการสร้างเจ้าของระบบเริ่มต้นซ้ำ\nกลับไปหน้าเข้าสู่ระบบเพื่อใช้งานบัญชีที่มีอยู่');return}
+  if(!status.setup_token_configured){showState('ยังไม่ได้กำหนด APP_SETUP_TOKEN ใน Vercel Environment Variables กรุณาเพิ่ม Secret อย่างน้อย 32 ตัวอักษร แล้ว Redeploy','error');return}
+  showState('ตรวจสอบแล้ว: ฐานข้อมูลและ Drive พร้อมสร้างบัญชีเจ้าของระบบ');
   form.classList.remove('d-none');
  }catch(error){showState(error.message,'error')}
 }
