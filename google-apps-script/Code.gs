@@ -336,7 +336,7 @@ function validateSheetName_(name) {
 }
 
 function parseStartCell_(range) {
-  const match = /^[$]?([A-Z]{1,3})[$]?(\\d+)(?::.*)?$/i.exec(String(range));
+  const match = /^[$]?([A-Z]{1,3})[$]?([0-9]+)(?::.*)?$/i.exec(String(range));
   if (!match) throw new Error('Invalid starting cell range.');
   let col = 0;
   const letters = match[1].toUpperCase();
