@@ -27,12 +27,11 @@ function api_input(): array
 try {
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
     $action = (string)($_GET['action'] ?? $_POST['action'] ?? '');
-    $service = new MarketplaceService();
 
     if ($method === 'GET') {
         if (isset($_GET['private_slip'])) {
             $user = app_require_role(['admin']);
-            $file = $service->privateSlip($user, (string)$_GET['private_slip']);
+            $file = (new MarketplaceService())->privateSlip($user, (string)$_GET['private_slip']);
             header('Content-Type: ' . $file['mime']);
             header('Content-Disposition: inline; filename="payment-slip"');
             header('X-Content-Type-Options: nosniff');
@@ -58,8 +57,8 @@ try {
                 ]
             ]);
         }
-        if ($action === 'products') api_json(['ok'=>true,'data'=>$service->products($_GET)]);
-        if ($action === 'categories') api_json(['ok'=>true,'data'=>$service->categories()]);
+        if ($action === 'products') api_json(['ok'=>true,'data'=>(new MarketplaceService())->products($_GET)]);
+        if ($action === 'categories') api_json(['ok'=>true,'data'=>(new MarketplaceService())->categories()]);
         api_json(['ok'=>false,'message'=>'ไม่พบ API endpoint'],404);
     }
 
@@ -68,6 +67,7 @@ try {
     $csrf = (string)($_SERVER['HTTP_X_CSRF_TOKEN'] ?? $input['csrf'] ?? '');
     if (!hash_equals(app_csrf(), $csrf)) api_json(['ok'=>false,'message'=>'CSRF token ไม่ถูกต้อง กรุณาโหลดหน้าใหม่'],419);
 
+    $service = new MarketplaceService();
     switch ($action) {
         case 'register':
             api_json(['ok'=>true,'data'=>$service->register($input)]);
@@ -75,12 +75,7 @@ try {
             api_json(['ok'=>true,'data'=>$service->login($input)]);
         case 'logout':
             app_audit('logout','user',app_user()['user_id']??'');
-            $_SESSION=[];
-            if (ini_get('session.use_cookies')) {
-                $params=session_get_cookie_params();
-                setcookie(session_name(),'',['expires'=>time()-42000,'path'=>$params['path'],'domain'=>$params['domain'],'secure'=>$params['secure'],'httponly'=>$params['httponly'],'samesite'=>'Lax']);
-            }
-            session_destroy();
+            app_session_destroy();
             api_json(['ok'=>true]);
         case 'dashboard':
             api_json(['ok'=>true,'data'=>$service->dashboard(app_require_user())]);
