@@ -57,6 +57,17 @@ try {
                 ]
             ]);
         }
+        if ($action === 'setup-status') {
+            $db = app_store();
+            MarketplaceSchema::ensure($db);
+            $hasUsers = count($db->all('Users')) > 0;
+            $tokenReady = strlen((string)AppConfig::get('APP_SETUP_TOKEN', '')) >= 32;
+            api_json(['ok'=>true,'data'=>[
+                'setup_available'=>!$hasUsers && $tokenReady,
+                'has_users'=>$hasUsers,
+                'setup_token_configured'=>$tokenReady
+            ]]);
+        }
         if ($action === 'products') api_json(['ok'=>true,'data'=>(new MarketplaceService())->products($_GET)]);
         if ($action === 'categories') api_json(['ok'=>true,'data'=>(new MarketplaceService())->categories()]);
         api_json(['ok'=>false,'message'=>'ไม่พบ API endpoint'],404);
@@ -66,6 +77,47 @@ try {
     $input = api_input();
     $csrf = (string)($_SERVER['HTTP_X_CSRF_TOKEN'] ?? $input['csrf'] ?? '');
     if (!hash_equals(app_csrf(), $csrf)) api_json(['ok'=>false,'message'=>'CSRF token ไม่ถูกต้อง กรุณาโหลดหน้าใหม่'],419);
+
+    if ($action === 'setupAdmin') {
+        $setupToken = (string)AppConfig::get('APP_SETUP_TOKEN', '');
+        if (strlen($setupToken) < 32) {
+            throw new RuntimeException('ยังไม่ได้กำหนด APP_SETUP_TOKEN ใน Vercel Environment Variables');
+        }
+        if (!hash_equals($setupToken, (string)($input['setup_token'] ?? ''))) {
+            throw new DomainException('Setup token ไม่ถูกต้อง', 403);
+        }
+
+        $email = strtolower(trim((string)($input['email'] ?? '')));
+        $name = trim((string)($input['name'] ?? ''));
+        $password = (string)($input['password'] ?? '');
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || $name === '' || strlen($password) < 12) {
+            throw new InvalidArgumentException('กรุณากรอกอีเมล ชื่อ และรหัสผ่านอย่างน้อย 12 ตัวอักษร');
+        }
+
+        $db = app_store();
+        MarketplaceSchema::ensure($db);
+        if (count($db->all('Users')) > 0) {
+            throw new DomainException('ระบบถูกตั้งค่าแล้ว ไม่สามารถสร้างผู้ดูแลระบบเริ่มต้นซ้ำได้', 409);
+        }
+
+        $user = [
+            'user_id' => bin2hex(random_bytes(10)),
+            'email' => $email,
+            'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+            'name' => $name,
+            'role' => 'admin',
+            'status' => 'active',
+            'created_at' => date(DATE_ATOM),
+            'updated_at' => date(DATE_ATOM)
+        ];
+        $db->append('Users', $user);
+        unset($user['password_hash']);
+        app_session_regenerate();
+        $_SESSION['user'] = $user;
+        app_csrf();
+        app_audit('initial_admin_created', 'user', $user['user_id']);
+        api_json(['ok'=>true,'data'=>['user'=>$user,'csrf'=>app_csrf()]]);
+    }
 
     $service = new MarketplaceService();
     switch ($action) {
@@ -146,6 +198,13 @@ try {
     api_json(['ok'=>false,'message'=>$e->getMessage()],422);
 } catch (Throwable $e) {
     error_log('[Mini-Store API] '.$e);
-    $message=AppConfig::get('APP_DEBUG','false')==='true'?$e->getMessage():'เกิดข้อผิดพลาดภายในระบบ กรุณาลองใหม่';
+    $rawMessage = $e->getMessage();
+    if (str_contains($rawMessage, 'Google Sheets configuration is missing.')) {
+        $message = 'ยังไม่ได้เชื่อมฐานข้อมูล Google Sheets: กรุณาตั้งค่า GOOGLE_SERVICE_ACCOUNT_JSON และ GOOGLE_SPREADSHEET_ID ใน Vercel';
+    } elseif (AppConfig::get('APP_DEBUG','false') === 'true') {
+        $message = $rawMessage;
+    } else {
+        $message = 'เกิดข้อผิดพลาดภายในระบบ กรุณาตรวจสอบการตั้งค่าแล้วลองใหม่';
+    }
     api_json(['ok'=>false,'message'=>$message],500);
 }
