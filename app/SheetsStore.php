@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
 
-use Google\\Client;
-use Google\\Service\\Sheets;
-use Google\\Service\\Sheets\\BatchUpdateSpreadsheetRequest;
-use Google\\Service\\Sheets\\ValueRange;
+use Google\Client;
+use Google\Service\Sheets;
+use Google\Service\Sheets\BatchUpdateSpreadsheetRequest;
+use Google\Service\Sheets\ValueRange;
 
 final class SheetsStore
 {
