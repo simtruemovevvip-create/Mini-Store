@@ -98,8 +98,8 @@ $platformName = htmlspecialchars((string)AppConfig::get('PLATFORM_NAME', 'Mini S
       <div class="mb-3">
         <div class="form-label">เลือกวิธีเชื่อม Google Drive</div>
         <div class="d-grid gap-2">
-          <label class="status"><input type="radio" name="driveAuthMode" value="service_account" checked><span><strong>Google Shared Drive + Service Account</strong><br><span class="help">สำหรับ Google Workspace ที่มี Shared Drive และเพิ่ม Service Account เป็น Content Manager หรือ Manager ได้</span></span></label>
-          <label class="status"><input type="radio" name="driveAuthMode" value="oauth"><span><strong>Google Drive ส่วนตัว (OAuth 2.0)</strong><br><span class="help">สำหรับ Gmail/Google Drive ทั่วไปที่เก็บไฟล์ใน My Drive ของเจ้าของบัญชี</span></span></label>
+          <label class="status"><input type="radio" name="driveAuthMode" value="service_account"><span><strong>Google Shared Drive + Service Account</strong><br><span class="help">สำหรับ Google Workspace ที่มี Shared Drive และเพิ่ม Service Account เป็น Content Manager หรือ Manager ได้</span></span></label>
+          <label class="status"><input type="radio" name="driveAuthMode" value="oauth" checked><span><strong>Google Drive ส่วนตัว (OAuth 2.0)</strong><br><span class="help">สำหรับ Gmail/Google Drive ทั่วไปที่เก็บไฟล์ใน My Drive ของเจ้าของบัญชี</span></span></label>
         </div>
       </div>
       <div id="driveOauthFields" class="hidden mb-3">
@@ -184,7 +184,7 @@ async function parseResponse(response){
  return json.data??json;
 }
 const setupDraftKey='miniStoreSetupDraftV1';
-function selectedDriveMode(){return document.querySelector('input[name="driveAuthMode"]:checked')?.value||'service_account'}
+function selectedDriveMode(){return document.querySelector('input[name="driveAuthMode"]:checked')?.value||'oauth'}
 function updateDriveMode(){
  const oauth=selectedDriveMode()==='oauth';
  $('driveOauthFields').classList.toggle('hidden',!oauth);
@@ -203,7 +203,7 @@ function restoreSetupDraft(){
   const draft=JSON.parse(sessionStorage.getItem(setupDraftKey)||'null');
   if(!draft)return;
   Object.keys(draft).forEach(key=>{if($(key))$(key).value=draft[key]??''});
-  const radio=document.querySelector('input[name="driveAuthMode"][value="'+(draft.drive_mode||'service_account')+'"]');
+  const radio=document.querySelector('input[name="driveAuthMode"][value="'+(draft.drive_mode||'oauth')+'"]');
   if(radio)radio.checked=true;
  }catch(e){}
 }
@@ -235,7 +235,7 @@ async function boot(){
    showStatus('good','เชื่อมต่อฐานข้อมูลแล้ว',detail);
    $('currentStatus').insertAdjacentHTML('beforeend','<a class="result-link ms-auto" href="'+(status.has_users?'/':'/setup-admin.php')+'">'+(status.has_users?'กลับหน้าร้าน':'สร้างบัญชี Admin')+' <i class="bi bi-arrow-up-right"></i></a>');
   }else{
-   const missing=(status.missing||[]).join(', ')||'ตรวจสอบการเชื่อมต่อ Google';
+   const missing=(status.missing||[]).join(', ')||status.connection_message||'ตรวจสอบการเชื่อมต่อ Google';
    showStatus('warn','ยังตั้งค่าระบบไม่ครบ','ยังขาดหรือเชื่อมต่อไม่ได้: '+missing);
   }
  }catch(error){showStatus('bad','ตรวจสอบสถานะไม่ได้',error.message)}
