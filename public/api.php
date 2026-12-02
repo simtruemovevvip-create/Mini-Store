@@ -258,9 +258,8 @@ try {
             if (!is_array($oauthData) || empty($oauthData['refresh_token'])) {
                 throw new InvalidArgumentException('กรุณากดเชื่อมต่อบัญชี Google Drive ด้วย OAuth ก่อนบันทึกการตั้งค่า');
             }
-            if (!hash_equals((string)$oauthData['client_id'], trim((string)($input['oauth_client_id'] ?? '')))
-                || !hash_equals((string)$oauthData['client_secret'], trim((string)($input['oauth_client_secret'] ?? '')))) {
-                throw new InvalidArgumentException('OAuth Client ID/Secret ไม่ตรงกับบัญชี Google ที่เชื่อมต่อ กรุณาเชื่อมต่อใหม่');
+            if (!hash_equals((string)$oauthData['client_id'], trim((string)($input['oauth_client_id'] ?? '')))) {
+                throw new InvalidArgumentException('OAuth Client ID ไม่ตรงกับบัญชี Google ที่เชื่อมต่อ กรุณาเชื่อมต่อใหม่');
             }
         }
 
