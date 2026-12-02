@@ -465,10 +465,11 @@ final class MarketplaceService
         app_require_role(['admin']);
         $payout=$this->db->find('Payouts','payout_id',$payoutId);
         if (!$payout || $payout['status']!=='pending') throw new DomainException('ไม่พบคำขอถอนเงิน',404);
-        if ($file && ($file['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_NO_FILE) {
-            $upload=app_drive()->upload($file,true);
-            $slipId=$upload['file_id'];
-        } else $slipId='';
+        if (!$file || ($file['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK) {
+            throw new InvalidArgumentException('กรุณาแนบสลิปการโอนเงินให้ร้านค้าก่อนอนุมัติ');
+        }
+        $upload=app_drive()->upload($file,true);
+        $slipId=$upload['file_id'];
         $this->db->updateById('Payouts','payout_id',$payoutId,[
             'status'=>'approved','slip_file_id'=>$slipId,'reviewed_by'=>$user['user_id'],'reviewed_at'=>$this->now()
         ]);
