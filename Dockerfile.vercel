@@ -34,6 +34,9 @@ RUN mkdir -p /app/storage \
     && chown -R www-data:www-data /app/storage \
     && chmod -R 750 /app/storage
 
+# Fail the image build early if any deployed PHP source contains a syntax error.
+RUN find /app -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+
 ENV APP_ENV=production
 ENV APP_DEBUG=false
 ENV VERCEL=1
