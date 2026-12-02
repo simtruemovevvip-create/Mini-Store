@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 
-use Google\\Client as GoogleClient;
-use Google\\Service\\Sheets as GoogleServiceSheets;
-use Google\\Service\\Drive as GoogleServiceDrive;
+use Google\Client as GoogleClient;
+use Google\Service\Sheets as GoogleServiceSheets;
+use Google\Service\Drive as GoogleServiceDrive;
 
 require_once dirname(__DIR__) . '/app/bootstrap.php';
 
