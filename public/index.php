@@ -21,16 +21,24 @@ if ($sheetsBackend === 'apps_script') {
 } else {
     $googleReady = $serviceAccountReady && (string)AppConfig::get('GOOGLE_SPREADSHEET_ID', '') !== '';
 }
-$driveAuthMode = (string)AppConfig::get('GOOGLE_DRIVE_AUTH_MODE', 'service_account');
-$driveOAuthReady = $driveAuthMode !== 'oauth' || (
-    (string)AppConfig::get('GOOGLE_DRIVE_OAUTH_CLIENT_ID', '') !== ''
-    && (string)AppConfig::get('GOOGLE_DRIVE_OAUTH_CLIENT_SECRET', '') !== ''
-    && (string)AppConfig::get('GOOGLE_DRIVE_OAUTH_REFRESH_TOKEN', '') !== ''
-);
-$driveCredentialReady = $driveAuthMode === 'oauth' ? $driveOAuthReady : $serviceAccountReady;
-$driveReady = (string)AppConfig::get('DRIVE_PUBLIC_FOLDER_ID', '') !== ''
-    && (string)AppConfig::get('DRIVE_PRIVATE_FOLDER_ID', '') !== ''
-    && $driveCredentialReady;
+$driveBackend = strtolower((string)AppConfig::get(
+    'GOOGLE_DRIVE_BACKEND',
+    $sheetsBackend === 'apps_script' ? 'apps_script' : 'google_api'
+));
+if ($driveBackend === 'apps_script') {
+    $driveReady = $googleReady;
+} else {
+    $driveAuthMode = (string)AppConfig::get('GOOGLE_DRIVE_AUTH_MODE', 'service_account');
+    $driveOAuthReady = $driveAuthMode !== 'oauth' || (
+        (string)AppConfig::get('GOOGLE_DRIVE_OAUTH_CLIENT_ID', '') !== ''
+        && (string)AppConfig::get('GOOGLE_DRIVE_OAUTH_CLIENT_SECRET', '') !== ''
+        && (string)AppConfig::get('GOOGLE_DRIVE_OAUTH_REFRESH_TOKEN', '') !== ''
+    );
+    $driveCredentialReady = $driveAuthMode === 'oauth' ? $driveOAuthReady : $serviceAccountReady;
+    $driveReady = (string)AppConfig::get('DRIVE_PUBLIC_FOLDER_ID', '') !== ''
+        && (string)AppConfig::get('DRIVE_PRIVATE_FOLDER_ID', '') !== ''
+        && $driveCredentialReady;
+}
 if (!$googleReady || !$driveReady) {
     header('Location: /setup.php', true, 302);
     exit;
