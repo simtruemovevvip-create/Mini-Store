@@ -8,6 +8,8 @@
  * Script Properties required:
  *   MINI_STORE_SPREADSHEET_ID = the destination Google Spreadsheet ID
  *   MINI_STORE_API_SECRET     = a long random secret (at least 32 characters)
+ *   MINI_STORE_DRIVE_PUBLIC_FOLDER_ID  = public product-image folder ID
+ *   MINI_STORE_DRIVE_PRIVATE_FOLDER_ID = private payment-slip folder ID
  *
  * The caller signs every request with HMAC-SHA256. Do not remove authentication.
  */
@@ -396,8 +398,8 @@ function safeErrorMessage_(error) {
 
 /**
  * Run once from the Apps Script editor to create a strong API secret.
- * Copy the logged value into Script Properties as MINI_STORE_API_SECRET,
- * then remove/revoke it if you ever suspect it has been exposed.
+ * The function saves the generated value into Script Properties and prints
+ * it once in the execution log so it can be copied into Vercel Environment Variables.
  */
 function generateMiniStoreApiSecret() {
   const secret = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
