@@ -7,6 +7,19 @@ if (!is_file($root . '/app/bootstrap.php') || !is_file($root . '/vendor/autoload
     exit;
 }
 require_once $root . '/app/bootstrap.php';
+
+// First-run guard: never render the storefront until its required Google
+// database and Drive folders are configured. The setup wizard persists values
+// to Vercel Project Environment Variables and triggers a new deployment.
+$googleCredential = (string)AppConfig::get('GOOGLE_SERVICE_ACCOUNT_JSON', '');
+$googleReady = $googleCredential !== '' && is_file($googleCredential)
+    && (string)AppConfig::get('GOOGLE_SPREADSHEET_ID', '') !== '';
+$driveReady = (string)AppConfig::get('DRIVE_PUBLIC_FOLDER_ID', '') !== ''
+    && (string)AppConfig::get('DRIVE_PRIVATE_FOLDER_ID', '') !== '';
+if (!$googleReady || !$driveReady) {
+    header('Location: /setup.php', true, 302);
+    exit;
+}
 ?><!doctype html>
 <html lang="th" data-bs-theme="dark">
 <head>
