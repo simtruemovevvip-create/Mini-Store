@@ -1,10 +1,10 @@
 <?php
 declare(strict_types=1);
 
-use Google\\Client;
-use Google\\Service\\Drive;
-use Google\\Service\\Drive\\DriveFile;
-use Google\\Service\\Drive\\Permission;
+use Google\Client;
+use Google\Service\Drive;
+use Google\Service\Drive\DriveFile;
+use Google\Service\Drive\Permission;
 
 final class DriveStorage
 {
