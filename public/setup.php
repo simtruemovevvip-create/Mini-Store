@@ -94,7 +94,32 @@ $platformName = htmlspecialchars((string)AppConfig::get('PLATFORM_NAME', 'Mini S
     </section>
 
     <section class="panel">
-      <div class="section-title"><span class="section-num">4</span> Google Drive Folders</div>
+      <div class="section-title"><span class="section-num">4</span> Google Drive Folders และวิธีเชื่อมต่อ</div>
+      <div class="mb-3">
+        <div class="form-label">เลือกวิธีเชื่อม Google Drive</div>
+        <div class="d-grid gap-2">
+          <label class="status"><input type="radio" name="driveAuthMode" value="service_account" checked><span><strong>Google Shared Drive + Service Account</strong><br><span class="help">สำหรับ Google Workspace ที่มี Shared Drive และเพิ่ม Service Account เป็นสมาชิกได้</span></span></label>
+          <label class="status"><input type="radio" name="driveAuthMode" value="oauth"><span><strong>Google Drive ส่วนตัว (OAuth 2.0)</strong><br><span class="help">สำหรับ Gmail/Google Drive ทั่วไปที่เก็บไฟล์ใน My Drive ของเจ้าของบัญชี</span></span></label>
+        </div>
+      </div>
+      <div id="driveOauthFields" class="hidden mb-3">
+        <div class="grid2">
+          <div>
+            <label class="form-label" for="oauthClientId">Google OAuth Client ID</label>
+            <input id="oauthClientId" class="form-control" placeholder="....apps.googleusercontent.com">
+          </div>
+          <div>
+            <label class="form-label" for="oauthClientSecret">Google OAuth Client Secret</label>
+            <input id="oauthClientSecret" class="form-control" type="password" autocomplete="off" placeholder="Google OAuth Client Secret">
+          </div>
+        </div>
+        <div class="status mt-3">
+          <i class="bi bi-link-45deg status-icon"></i>
+          <div><div class="fw-semibold">Authorized Redirect URI</div><code id="oauthRedirectUri"></code><div class="help">นำ URL นี้ไปเพิ่มใน Google Cloud → APIs & Services → Credentials → OAuth 2.0 Client ID → Authorized redirect URIs</div></div>
+        </div>
+        <button id="connectDriveButton" type="button" class="btn btn-outline-light mt-3"><i class="bi bi-google me-2"></i>เชื่อมต่อบัญชี Google Drive</button>
+        <div id="oauthStatus" class="help mt-2">ยังไม่ได้เชื่อมต่อบัญชี Google Drive</div>
+      </div>
       <div class="grid2">
         <div>
           <label class="form-label" for="publicFolderId">โฟลเดอร์รูปสินค้า (Public) <span class="text-danger">*</span></label>
@@ -107,7 +132,7 @@ $platformName = htmlspecialchars((string)AppConfig::get('PLATFORM_NAME', 'Mini S
           <div class="help mt-1">เก็บสลิปชำระเงินและเอกสารส่วนตัว ห้ามเปิดเป็นสาธารณะ</div>
         </div>
       </div>
-      <div class="callout mt-3">ต้องสร้างโฟลเดอร์ทั้งสองใน Google Drive และแชร์ให้ Service Account เป็น Editor ก่อนกดบันทึก ห้ามใช้โฟลเดอร์เดียวกันทั้งสองช่อง</div>
+      <div id="driveModeHelp" class="callout mt-3">โหมด Shared Drive: สร้าง Shared Drive ใน Google Workspace แล้วเพิ่ม Service Account เป็น Contributor/Content Manager จากนั้นสร้างโฟลเดอร์รูปสินค้าและโฟลเดอร์สลิปไว้ภายใน Shared Drive เดียวกัน</div>
     </section>
 
     <section class="panel">
