@@ -158,6 +158,11 @@ async function parseResponse(response){
  if(!response.ok||!json.ok)throw new Error(json.message||'ไม่สามารถดำเนินการได้');
  return json.data??json;
 }
+const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+function safeDeploymentUrl(value){
+ try{const url=new URL(String(value||''));return url.protocol==='https:'&&url.hostname.endsWith('.vercel.app')?url.href:''}
+ catch{return ''}
+}
 async function boot(){
  try{
   const init=await parseResponse(await fetch('api.php?action=init',{credentials:'same-origin'}));
@@ -225,10 +230,10 @@ $('connectionForm').addEventListener('submit',async event=>{
   }));
   $('vercelToken').value='';$('serviceAccountJson').value='';$('serviceAccountFile').value='';$('setupToken').value='';
   $('serviceAccountInfo').textContent='Credential ถูกส่งไปบันทึกเป็น Sensitive Environment Variable แล้ว';
-  let html='<div class="status good"><i class="bi bi-check-circle-fill status-icon"></i><div><div class="fw-semibold">ตรวจสอบและบันทึกการเชื่อมต่อสำเร็จ</div><div class="help">Google Sheet: '+String(data.spreadsheet_name||'เชื่อมต่อแล้ว')+' · สร้าง '+Number((data.created_tabs||[]).length)+' Sheet ใหม่ · ทั้งหมด '+Number(data.total_tabs||0)+' Sheet<br>Service Account: '+String(data.service_account_email||'')+'<br>บันทึก Environment Variables: '+Number(data.environment_variables_saved||0)+'</div>'+(data.deployment_url?'<div class="mt-2"><a class="result-link" target="_blank" rel="noopener" href="'+data.deployment_url+'">เปิด Deployment ใหม่ <i class="bi bi-box-arrow-up-right"></i></a></div>':'')+(data.deployment_message?'<div class="help mt-2">'+data.deployment_message+'</div>':'')+'</div></div>';
+  const deploymentHref=safeDeploymentUrl(data.deployment_url);\n  let html='<div class="status good"><i class="bi bi-check-circle-fill status-icon"></i><div><div class="fw-semibold">ตรวจสอบและบันทึกการเชื่อมต่อสำเร็จ</div><div class="help">Google Sheet: '+escapeHtml(data.spreadsheet_name||'เชื่อมต่อแล้ว')+' · สร้าง '+Number((data.created_tabs||[]).length)+' Sheet ใหม่ · ทั้งหมด '+Number(data.total_tabs||0)+' Sheet<br>Service Account: '+escapeHtml(data.service_account_email||'')+'<br>บันทึก Environment Variables: '+Number(data.environment_variables_saved||0)+'</div>'+(deploymentHref?'<div class="mt-2"><a class="result-link" target="_blank" rel="noopener" href="'+escapeHtml(deploymentHref)+'">เปิด Deployment ใหม่ <i class="bi bi-box-arrow-up-right"></i></a></div>':'')+(data.deployment_message?'<div class="help mt-2">'+escapeHtml(data.deployment_message)+'</div>':'')+'</div></div>';
   $('resultBox').innerHTML=html;$('resultBox').classList.remove('hidden');
   showStatus('good','บันทึกค่าเชื่อมต่อแล้ว','Vercel กำลัง Deploy เวอร์ชันใหม่ เมื่อสถานะ READY ให้เปิดหน้าแรกและสร้างบัญชีเจ้าของระบบ');
-  if(data.deployment_url){$('resultBox').insertAdjacentHTML('beforeend','<div class="status warn mt-3"><i class="bi bi-hourglass-split status-icon"></i><div><div class="fw-semibold">ขั้นตอนถัดไป: สร้างบัญชีเจ้าของระบบ</div><div class="help">หลัง Deployment ใหม่พร้อมใช้งาน ให้เปิด /setup-admin.php เพื่อสร้างบัญชี Admin ครั้งแรก</div><a class="result-link" href="/setup-admin.php">ไปหน้าสร้างบัญชีเจ้าของระบบ</a></div></div>')}
+  if(deploymentHref){$('resultBox').insertAdjacentHTML('beforeend','<div class="status warn mt-3"><i class="bi bi-hourglass-split status-icon"></i><div><div class="fw-semibold">ขั้นตอนถัดไป: สร้างบัญชีเจ้าของระบบ</div><div class="help">หลัง Deployment ใหม่พร้อมใช้งาน ให้เปิด /setup-admin.php เพื่อสร้างบัญชี Admin ครั้งแรก</div><a class="result-link" href="/setup-admin.php">ไปหน้าสร้างบัญชีเจ้าของระบบ</a></div></div>')}
  }catch(error){
   showStatus('bad','ตั้งค่าการเชื่อมต่อไม่สำเร็จ',error.message);
   $('resultBox').innerHTML='<div class="status bad"><i class="bi bi-exclamation-triangle-fill status-icon"></i><div><div class="fw-semibold">ยังไม่สามารถบันทึกการตั้งค่าได้</div><div class="help"></div></div></div>';
