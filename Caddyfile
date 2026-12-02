@@ -1,0 +1,14 @@
+{
+    admin off
+    auto_https off
+}
+
+:{$PORT:80} {
+    root * /app/public
+    encode zstd gzip
+
+    @hiddenFiles path /.env* /composer.* /app/* /scripts/* /storage/* /vendor/*
+    respond @hiddenFiles 404
+
+    php_server
+}
