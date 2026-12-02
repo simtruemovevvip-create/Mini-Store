@@ -256,12 +256,13 @@ try {
             throw new RuntimeException('ยังไม่ได้กำหนดข้อมูลเชื่อมต่อโปรเจกต์ Vercel ให้ครบ');
         }
 
-        // Verify token, team membership and exact project access before testing Google.
-        $vercelUser = setup_vercel_request('GET', '/v2/user', $vercelToken);
-        $projectPath = '/v9/projects/' . rawurlencode($projectId) . '?teamId=' . rawurlencode($teamId);
+        // Do not call GET /v2/user here: scoped tokens may be valid for
+        // team/project resources while the user-profile endpoint returns
+        // "User not found". Verify the actual target resource instead.
+        $projectPath = '/v1/projects/' . rawurlencode($projectId) . '?teamId=' . rawurlencode($teamId);
         $vercelProject = setup_vercel_request('GET', $projectPath, $vercelToken);
         if (($vercelProject['id'] ?? '') !== $projectId) {
-            throw new RuntimeException('Token ผ่านการยืนยันตัวตนแล้ว แต่ Vercel API ไม่ยืนยัน Project ID ที่กำหนด กรุณาตรวจว่า Token มีสิทธิ์เข้าถึง Team นี้');
+            throw new RuntimeException('Token เข้าถึง Vercel API ได้ แต่ไม่สามารถยืนยัน Mini Store Project ID นี้ได้ กรุณาใช้ Access Token ที่มีสิทธิ์เข้าถึง Team และ Project นี้');
         }
         $projectAccountId = (string)($vercelProject['accountId'] ?? '');
         if ($projectAccountId !== '' && $projectAccountId !== $teamId) {
