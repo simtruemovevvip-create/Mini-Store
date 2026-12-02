@@ -49,7 +49,8 @@ PHP 8.2+ with `curl`, `json`, `mbstring`, `fileinfo`, `openssl`; Composer; HTTPS
 5. Ensure `storage/` is writable by the PHP process.
 6. Run `php scripts/setup.php` from the project root. The script creates missing tabs and headers; it does not insert demo products or customers.
 7. Create the first administrator using CLI only: `php scripts/create-admin.php admin@example.com "A-Long-Unique-Password" "Platform Admin"`. Password must be at least 12 characters.
-8. Visit the domain using HTTPS and log in using the Admin account.
+8. Add a cPanel Cron Job to release stock for unpaid checkouts, e.g. run every 15 minutes: `php /home/CPANEL_USER/mini-store/scripts/expire-orders.php`. The default expiry window is 24 hours and can be changed with `UNPAID_ORDER_HOURS`.
+9. Visit the domain using HTTPS and log in using the Admin account.
 
 ## Environment settings
 
