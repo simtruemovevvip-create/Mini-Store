@@ -140,53 +140,70 @@ try {
                 ? $appsScriptConfigured
                 : ($serviceAccountReady && $spreadsheetId !== '');
 
-            $driveAuthMode = (string)AppConfig::get('GOOGLE_DRIVE_AUTH_MODE', 'service_account');
-            $oauthDriveConfigured = $driveAuthMode !== 'oauth' || (
-                (string)AppConfig::get('GOOGLE_DRIVE_OAUTH_CLIENT_ID', '') !== '' &&
-                (string)AppConfig::get('GOOGLE_DRIVE_OAUTH_CLIENT_SECRET', '') !== '' &&
-                (string)AppConfig::get('GOOGLE_DRIVE_OAUTH_REFRESH_TOKEN', '') !== ''
-            );
-            $driveCredentialConfigured = $driveAuthMode === 'oauth' ? $oauthDriveConfigured : $serviceAccountReady;
-            $publicFolder = (string)AppConfig::get('DRIVE_PUBLIC_FOLDER_ID', '');
-            $privateFolder = (string)AppConfig::get('DRIVE_PRIVATE_FOLDER_ID', '');
-            $driveConfigured = $publicFolder !== '' && $privateFolder !== '' && $driveCredentialConfigured;
+            $driveBackend = strtolower((string)AppConfig::get('GOOGLE_DRIVE_BACKEND', $backend === 'apps_script' ? 'apps_script' : 'google_api'));
+            $driveConfigured = $driveBackend === 'apps_script'
+                ? $appsScriptConfigured
+                : (
+                    (string)AppConfig::get('DRIVE_PUBLIC_FOLDER_ID', '') !== '' &&
+                    (string)AppConfig::get('DRIVE_PRIVATE_FOLDER_ID', '') !== '' &&
+                    (
+                        (string)AppConfig::get('GOOGLE_DRIVE_AUTH_MODE', 'service_account') === 'oauth'
+                        ? (
+                            (string)AppConfig::get('GOOGLE_DRIVE_OAUTH_CLIENT_ID', '') !== '' &&
+                            (string)AppConfig::get('GOOGLE_DRIVE_OAUTH_CLIENT_SECRET', '') !== '' &&
+                            (string)AppConfig::get('GOOGLE_DRIVE_OAUTH_REFRESH_TOKEN', '') !== ''
+                        )
+                        : $serviceAccountReady
+                    )
+                );
 
             $hasUsers = false;
             $connectionOk = false;
             $connectionMessage = '';
+            $bridgeInfo = [];
             if ($databaseConfigured) {
                 try {
                     $db = app_store();
-                    $db->sheetTitles();
-                    $connectionOk = true;
+                    if ($backend === 'apps_script') {
+                        $bridgeInfo = $db->ping();
+                        $connectionOk = true;
+                        $driveConfigured = $driveBackend === 'apps_script'
+                            ? !empty($bridgeInfo['driveConfigured'])
+                            : $driveConfigured;
+                    } else {
+                        $db->sheetTitles();
+                        $connectionOk = true;
+                    }
                     $hasUsers = count($db->all('Users')) > 0;
                 } catch (Throwable $connectionError) {
-                    $connectionMessage = 'เชื่อม Google Sheets ไม่สำเร็จ: ' . $connectionError->getMessage();
+                    $connectionMessage = 'เชื่อม Google ไม่สำเร็จ: ' . $connectionError->getMessage();
                 }
             }
+
             $tokenReady = strlen((string)AppConfig::get('APP_SETUP_TOKEN', '')) >= 32;
             $missing = [];
             if ($backend === 'apps_script') {
                 if (!$appsScriptUrl) $missing[] = 'GOOGLE_APPS_SCRIPT_URL';
                 if (strlen($appsScriptSecret) < 32) $missing[] = 'GOOGLE_APPS_SCRIPT_SECRET (อย่างน้อย 32 ตัวอักษร)';
                 if (!$spreadsheetId) $missing[] = 'GOOGLE_SPREADSHEET_ID';
+                if ($driveBackend === 'apps_script' && $connectionOk && empty($bridgeInfo['driveConfigured'])) {
+                    $missing[] = 'Apps Script Properties: MINI_STORE_DRIVE_PUBLIC_FOLDER_ID และ MINI_STORE_DRIVE_PRIVATE_FOLDER_ID';
+                }
             } else {
                 if (!$serviceAccountReady) $missing[] = 'GOOGLE_SERVICE_ACCOUNT_JSON';
                 if (!$spreadsheetId) $missing[] = 'GOOGLE_SPREADSHEET_ID';
+                if (!$driveConfigured) $missing[] = 'Google Drive credentials and folder IDs';
             }
-            if (!$publicFolder) $missing[] = 'DRIVE_PUBLIC_FOLDER_ID';
-            if (!$privateFolder) $missing[] = 'DRIVE_PRIVATE_FOLDER_ID';
-            if ($driveAuthMode === 'oauth' && !$oauthDriveConfigured) $missing[] = 'GOOGLE_DRIVE_OAUTH_CREDENTIALS';
-            if ($driveAuthMode !== 'oauth' && !$serviceAccountReady) $missing[] = 'GOOGLE_SERVICE_ACCOUNT_JSON_FOR_DRIVE';
             api_json(['ok'=>true,'data'=>[
                 'sheets_backend'=>$backend,
-                'drive_auth_mode'=>$driveAuthMode,
+                'drive_backend'=>$driveBackend,
                 'configured'=>$connectionOk && $driveConfigured,
                 'database_configured'=>$databaseConfigured,
                 'database_connected'=>$connectionOk,
                 'drive_configured'=>$driveConfigured,
                 'missing'=>$missing,
                 'connection_message'=>$connectionMessage,
+                'spreadsheet_name'=>(string)($bridgeInfo['spreadsheetName'] ?? ''),
                 'has_users'=>$hasUsers,
                 'setup_token_configured'=>$tokenReady,
                 'setup_available'=>!$hasUsers && $tokenReady && $connectionOk && $driveConfigured
