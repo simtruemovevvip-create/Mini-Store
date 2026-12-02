@@ -1,0 +1,12 @@
+.git
+.github
+.env
+.env.*
+!.env.example
+vendor
+storage/*
+!storage/.gitkeep
+node_modules
+.DS_Store
+*.log
+google-service-account*.json
