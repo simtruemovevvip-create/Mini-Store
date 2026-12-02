@@ -3,6 +3,119 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/app/bootstrap.php';
 
 header('X-Robots-Tag: noindex, nofollow');
+if (strtolower((string)AppConfig::get('GOOGLE_SHEETS_BACKEND', 'google_api')) === 'apps_script') {
+    $platformName = htmlspecialchars((string)AppConfig::get('PLATFORM_NAME', 'Mini Store'), ENT_QUOTES, 'UTF-8');
+    ?>
+    <!doctype html>
+    <html lang="th" data-bs-theme="dark">
+    <head>
+      <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+      <meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#0d1117">
+      <title>เชื่อม Google Apps Script | <?= $platformName ?></title>
+      <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+      <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+      <style>
+        :root{color-scheme:dark;--bg:#0d1117;--panel:#161b22;--line:#293442;--text:#e7ebf2;--muted:#9aa6b2;--blue:#718cff}
+        *{box-sizing:border-box}body{margin:0;padding:28px 16px 60px;min-height:100vh;background:radial-gradient(circle at 10% 0%,#26385b,transparent 34%),var(--bg);color:var(--text);font-family:Prompt,sans-serif}
+        .wrap{width:min(100%,900px);margin:auto}.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px;margin:14px 0}
+        .muted{color:var(--muted)}.step{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:10px;background:#718cff25;color:#a9bbff;font-weight:700;margin-right:9px}
+        code,pre{color:#b6c8ff}pre{background:#0b1018;border:1px solid var(--line);border-radius:12px;padding:14px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.85rem}
+        .btn-primary{background:#536fe0;border-color:#536fe0}.status{padding:14px;border:1px solid var(--line);border-radius:12px;background:#0b1018}
+        a{color:#a9bbff}.small{font-size:.88rem}
+      </style>
+    </head>
+    <body><main class="wrap">
+      <div class="d-flex justify-content-between align-items-center gap-3 mb-4 flex-wrap">
+        <div><div class="fw-bold fs-4">Mini Store · ตั้งค่าฐานข้อมูล</div><div class="muted">Google Apps Script Web App + Google Sheets + Google Drive</div></div>
+        <span class="badge text-bg-info">Apps Script mode</span>
+      </div>
+
+      <div class="panel">
+        <h5 class="mb-2">วิธีเชื่อมต่อใหม่</h5>
+        <p class="muted mb-0">ระบบนี้ใช้ Google Apps Script เป็นตัวกลางให้ทั้ง Google Sheets และ Google Drive จึงไม่ต้องใช้ Google Service Account JSON, Google OAuth Client หรือ Vercel Access Token สำหรับการเชื่อมข้อมูล ชีตและไฟล์ทั้งหมดจะทำงานภายใต้สิทธิ์บัญชี Google ที่เป็นเจ้าของ Apps Script</p>
+      </div>
+
+      <section class="panel">
+        <h5><span class="step">1</span>สร้าง Apps Script</h5>
+        <p class="small">เปิดโปรเจกต์ Apps Script ใหม่ แล้วเปิดไฟล์ <code>Code.gs</code> ใน GitHub จากนั้นคัดลอกโค้ดทั้งหมดไปแทนที่ใน Apps Script</p>
+        <p><a target="_blank" rel="noopener" href="https://script.google.com/home/start">เปิด Google Apps Script</a> · <a target="_blank" rel="noopener" href="https://github.com/simtruemovevvip-create/Mini-Store/blob/main/google-apps-script/Code.gs">เปิดไฟล์ Code.gs ของ Mini Store</a></p>
+      </section>
+
+      <section class="panel">
+        <h5><span class="step">2</span>กำหนด Script Properties</h5>
+        <p class="small">ใน Apps Script ไปที่ <b>Project Settings → Script Properties</b> แล้วเพิ่มค่าเหล่านี้</p>
+        <pre>MINI_STORE_SPREADSHEET_ID = รหัส Google Spreadsheet
+MINI_STORE_API_SECRET = สร้างโดยรัน generateMiniStoreApiSecret()
+MINI_STORE_DRIVE_PUBLIC_FOLDER_ID = รหัสโฟลเดอร์รูปสินค้า
+MINI_STORE_DRIVE_PRIVATE_FOLDER_ID = รหัสโฟลเดอร์สลิป (ต้องไม่แชร์สาธารณะ)</pre>
+        <p class="small muted mb-0">ฟังก์ชัน generateMiniStoreApiSecret() จะสร้าง Secret แบบสุ่มและบันทึกลง Script Properties ให้อัตโนมัติ แล้วแสดงค่าใน Execution log เพื่อนำไปตั้งค่าใน Vercel</p>
+      </section>
+
+      <section class="panel">
+        <h5><span class="step">3</span>ทดสอบการเข้าถึง Google</h5>
+        <p class="small">เลือกฟังก์ชัน <code>testMiniStoreDatabase</code> แล้วกด Run และอนุญาตสิทธิ์ Sheets/Drive ให้บัญชี Google ของคุณ ต้องทดสอบผ่านก่อนดำเนินการต่อ</p>
+      </section>
+
+      <section class="panel">
+        <h5><span class="step">4</span>Deploy เป็น Web App</h5>
+        <p class="small mb-2">กด <b>Deploy → New deployment → Web app</b> แล้วกำหนดดังนี้</p>
+        <pre>Execute as: Me
+Who has access: Anyone</pre>
+        <p class="small mb-0">คัดลอก URL ที่ลงท้ายด้วย <code>/exec</code> ห้ามใช้ URL ทดสอบที่ลงท้ายด้วย <code>/dev</code></p>
+      </section>
+
+      <section class="panel">
+        <h5><span class="step">5</span>เพิ่ม Environment Variables ใน Vercel</h5>
+        <p class="small">เปิด Vercel → Mini Store → Settings → Environment Variables แล้วเพิ่มตัวแปรต่อไปนี้ใน Production, Preview และ Development ตามต้องการ</p>
+        <pre>GOOGLE_SHEETS_BACKEND = apps_script
+GOOGLE_DRIVE_BACKEND = apps_script
+GOOGLE_APPS_SCRIPT_URL = https://script.google.com/macros/s/DEPLOYMENT_ID/exec
+GOOGLE_APPS_SCRIPT_SECRET = ค่า MINI_STORE_API_SECRET จาก Apps Script
+GOOGLE_SPREADSHEET_ID = Spreadsheet ID เดียวกับใน Script Properties</pre>
+        <p class="small">หลังบันทึก Environment Variables ให้สั่ง Redeploy Production หนึ่งครั้ง แล้วกลับมารีเฟรชหน้านี้</p>
+        <p><a target="_blank" rel="noopener" href="https://vercel.com/simtruemovevvip-1638s-projects/mini-store/settings/environment-variables">เปิดหน้าตั้งค่า Environment Variables ใน Vercel</a></p>
+      </section>
+
+      <section class="panel">
+        <div class="d-flex justify-content-between align-items-center gap-3 mb-3 flex-wrap">
+          <div><h5 class="mb-1">สถานะการเชื่อมต่อ</h5><div class="muted small">ตรวจสอบ Google Sheets และโฟลเดอร์ Drive ผ่าน Apps Script API</div></div>
+          <button class="btn btn-primary" id="checkButton" onclick="checkStatus()">ตรวจสอบอีกครั้ง</button>
+        </div>
+        <div class="status" id="connectionStatus">กำลังตรวจสอบการตั้งค่า...</div>
+      </section>
+
+      <div class="text-center muted small">เมื่อเชื่อมต่อฐานข้อมูลและ Drive สำเร็จ ระบบจะให้สร้างบัญชีเจ้าของระบบครั้งแรก</div>
+    </main>
+    <script>
+    async function checkStatus(){
+      const box=document.getElementById('connectionStatus'),button=document.getElementById('checkButton');
+      button.disabled=true;box.textContent='กำลังเชื่อมต่อ...';
+      try{
+        const response=await fetch('/api.php?action=setup-status',{cache:'no-store',credentials:'same-origin'});
+        const json=await response.json();
+        if(!response.ok||!json.ok)throw new Error(json.message||'ตรวจสอบสถานะไม่ได้');
+        const s=json.data||{};
+        if(s.configured){
+          box.innerHTML='<b style="color:#42d392">เชื่อมต่อ Google Sheets และ Drive สำเร็จ</b><div class="small mt-2">ฐานข้อมูล: '+escapeHtml(s.spreadsheet_name||'พร้อมใช้งาน')+'</div><div class="small">พบตาราง '+(s.has_users?'และมีผู้ใช้งานแล้ว':'ครบแล้ว พร้อมสร้างบัญชี Admin')+'</div><div class="mt-3"><a href="'+(s.has_users?'/':'/setup-admin.php')+'">'+(s.has_users?'กลับหน้าร้าน':'สร้างบัญชีเจ้าของระบบ')+'</a></div>';
+        }else{
+          const missing=(s.missing||[]).join('<br>');
+          box.innerHTML='<b style="color:#f0b44b">ยังตั้งค่าไม่ครบ</b><div class="small mt-2">'+(s.connection_message?escapeHtml(s.connection_message):'')+'</div><div class="small mt-2">'+(missing||'กรุณาตรวจ Script Properties และ Environment Variables')+'</div>';
+        }
+      }catch(error){box.textContent=error.message}
+      finally{button.disabled=false}
+    }
+    function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+    checkStatus();
+    </script>
+    </body></html>
+    <?php
+    exit;
+}
+
+header('X-Robots-Tag: noindex, nofollow');
+$platformName = htmlspecialchars((string)AppConfig::get('PLATFORM_NAME', 'Mini Store'), ENT_QUOTES, 'UTF-8');
+
+header('X-Robots-Tag: noindex, nofollow');
 $platformName = htmlspecialchars((string)AppConfig::get('PLATFORM_NAME', 'Mini Store'), ENT_QUOTES, 'UTF-8');
 ?>
 <!doctype html>
