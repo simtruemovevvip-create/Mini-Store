@@ -1,5 +1,10 @@
 <?php
 declare(strict_types=1);
+
+use Google\\Client as GoogleClient;
+use Google\\Service\\Sheets as GoogleServiceSheets;
+use Google\\Service\\Drive as GoogleServiceDrive;
+
 require_once dirname(__DIR__) . '/app/bootstrap.php';
 
 header('X-Content-Type-Options: nosniff');
@@ -167,7 +172,7 @@ try {
 
         $vercelToken = trim((string)($input['vercel_token'] ?? ''));
         $serviceJson = trim((string)($input['google_service_account_json'] ?? ''));
-        if (str_starts_with($serviceJson, "\\xEF\\xBB\\xBF")) $serviceJson = substr($serviceJson, 3);
+        if (str_starts_with($serviceJson, "\xEF\xBB\xBF")) $serviceJson = substr($serviceJson, 3);
         if ($vercelToken === '' || strlen($vercelToken) < 20) throw new InvalidArgumentException('กรุณากรอก Vercel Access Token');
         if ($serviceJson === '' || strlen($serviceJson) > 150000) throw new InvalidArgumentException('กรุณาวาง Service Account JSON ให้ครบถ้วน (ไม่เกิน 150 KB)');
 
