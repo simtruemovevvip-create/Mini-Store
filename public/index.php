@@ -8,21 +8,29 @@ if (!is_file($root . '/app/bootstrap.php') || !is_file($root . '/vendor/autoload
 }
 require_once $root . '/app/bootstrap.php';
 
-// First-run guard: never render the storefront until its required Google
-// database and Drive folders are configured. The setup wizard persists values
-// to Vercel Project Environment Variables and triggers a new deployment.
-$googleCredential = (string)AppConfig::get('GOOGLE_SERVICE_ACCOUNT_JSON', '');
-$googleReady = $googleCredential !== '' && is_file($googleCredential)
-    && (string)AppConfig::get('GOOGLE_SPREADSHEET_ID', '') !== '';
+// First-run guard: the Sheets backend can be either Google Apps Script or
+// the legacy direct Google API integration. Drive uploads remain separately
+// configured through OAuth or a Workspace Shared Drive service account.
+$sheetsBackend = strtolower((string)AppConfig::get('GOOGLE_SHEETS_BACKEND', 'google_api'));
+$serviceAccount = (string)AppConfig::get('GOOGLE_SERVICE_ACCOUNT_JSON', '');
+$serviceAccountReady = $serviceAccount !== '' && is_file($serviceAccount);
+if ($sheetsBackend === 'apps_script') {
+    $googleReady = (string)AppConfig::get('GOOGLE_APPS_SCRIPT_URL', '') !== ''
+        && strlen((string)AppConfig::get('GOOGLE_APPS_SCRIPT_SECRET', '')) >= 32
+        && (string)AppConfig::get('GOOGLE_SPREADSHEET_ID', '') !== '';
+} else {
+    $googleReady = $serviceAccountReady && (string)AppConfig::get('GOOGLE_SPREADSHEET_ID', '') !== '';
+}
 $driveAuthMode = (string)AppConfig::get('GOOGLE_DRIVE_AUTH_MODE', 'service_account');
 $driveOAuthReady = $driveAuthMode !== 'oauth' || (
     (string)AppConfig::get('GOOGLE_DRIVE_OAUTH_CLIENT_ID', '') !== ''
     && (string)AppConfig::get('GOOGLE_DRIVE_OAUTH_CLIENT_SECRET', '') !== ''
     && (string)AppConfig::get('GOOGLE_DRIVE_OAUTH_REFRESH_TOKEN', '') !== ''
 );
+$driveCredentialReady = $driveAuthMode === 'oauth' ? $driveOAuthReady : $serviceAccountReady;
 $driveReady = (string)AppConfig::get('DRIVE_PUBLIC_FOLDER_ID', '') !== ''
     && (string)AppConfig::get('DRIVE_PRIVATE_FOLDER_ID', '') !== ''
-    && $driveOAuthReady;
+    && $driveCredentialReady;
 if (!$googleReady || !$driveReady) {
     header('Location: /setup.php', true, 302);
     exit;
