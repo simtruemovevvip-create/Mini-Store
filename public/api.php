@@ -320,7 +320,7 @@ try {
             }
 
             $schemaResult = MarketplaceSchema::ensure(new SheetsStore($spreadsheetId, $credentialPath));
-        } catch (\\Google\\Service\\Exception $googleError) {
+        } catch (\Google\Service\Exception $googleError) {
             $googleCode = (int)$googleError->getCode();
             $googleMessage = strtolower($googleError->getMessage());
             if ($googleCode === 403 && (str_contains($googleMessage, 'accessnotconfigured') || str_contains($googleMessage, 'has not been used'))) {
