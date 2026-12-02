@@ -299,13 +299,14 @@ function requireSheet_(spreadsheet, name) {
 }
 
 function validateSheetName_(name) {
-  if (!name || name.length > 100 || /[\\/?*\\[\\]:]/.test(name)) {
+  const forbidden = ['/', '\\', '?', '*', '[', ']', ':'];
+  if (!name || name.length > 100 || forbidden.some(function(character) { return name.indexOf(character) !== -1; })) {
     throw new Error('Invalid sheet name.');
   }
 }
 
 function parseStartCell_(range) {
-  const match = String(range).match(/^\\$?([A-Z]{1,3})\\$?(\\d+)(?::.*)?$/i);
+  const match = /^[$]?([A-Z]{1,3})[$]?(\\d+)(?::.*)?$/i.exec(String(range));
   if (!match) throw new Error('Invalid starting cell range.');
   let col = 0;
   const letters = match[1].toUpperCase();
@@ -314,7 +315,6 @@ function parseStartCell_(range) {
   if (!Number.isSafeInteger(row) || row < 1) throw new Error('Invalid starting row.');
   return { row: row, col: col };
 }
-
 function trimTrailingEmpty_(values) {
   while (values.length && values[values.length - 1].every(function(cell) { return cell === ''; })) values.pop();
   return values;
