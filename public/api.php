@@ -330,6 +330,55 @@ try {
                 }
             }
 
+            // Probe actual create/delete permission in both folders and verify
+            // that product images can be shared publicly before saving settings.
+            $probeData = 'Mini-Store temporary connection check. This file is removed immediately.';
+            $probeFile = new \\Google\\Service\\Drive\\DriveFile([
+                'name' => '.mini-store-setup-check-' . bin2hex(random_bytes(8)) . '.txt',
+                'mimeType' => 'text/plain'
+            ]);
+            $publicProbe = $driveApi->files->create(
+                new \\Google\\Service\\Drive\\DriveFile([
+                    'name' => '.mini-store-public-check-' . bin2hex(random_bytes(8)) . '.txt',
+                    'mimeType' => 'text/plain',
+                    'parents' => [$publicFolderId]
+                ]),
+                ['data'=>$probeData,'mimeType'=>'text/plain','uploadType'=>'multipart','fields'=>'id','supportsAllDrives'=>true]
+            );
+            $publicProbeId = (string)$publicProbe->getId();
+            try {
+                try {
+                    $driveApi->permissions->create(
+                        $publicProbeId,
+                        new \\Google\\Service\\Drive\\Permission(['type'=>'anyone','role'=>'reader']),
+                        ['fields'=>'id','supportsAllDrives'=>true]
+                    );
+                } catch (\\Google\\Service\\Exception $shareError) {
+                    throw new RuntimeException('Google Drive ไม่อนุญาตให้แชร์รูปสินค้าเป็นสาธารณะในโฟลเดอร์ Public นี้ กรุณาปรับนโยบายแชร์ภายนอกของ Google Workspace หรือเลือกบัญชี Drive ที่อนุญาต Anyone with the link');
+                }
+            } finally {
+                try { $driveApi->files->delete($publicProbeId, ['supportsAllDrives'=>true]); } catch (Throwable $cleanupError) {
+                    error_log('[Mini-Store setup] Could not remove temporary public Drive probe: ' . $cleanupError->getMessage());
+                }
+            }
+
+            $privateProbe = $driveApi->files->create(
+                new \\Google\\Service\\Drive\\DriveFile([
+                    'name' => '.mini-store-private-check-' . bin2hex(random_bytes(8)) . '.txt',
+                    'mimeType' => 'text/plain',
+                    'parents' => [$privateFolderId]
+                ]),
+                ['data'=>$probeData,'mimeType'=>'text/plain','uploadType'=>'multipart','fields'=>'id','supportsAllDrives'=>true]
+            );
+            $privateProbeId = (string)$privateProbe->getId();
+            try {
+                // The private folder is intentionally never granted public access.
+            } finally {
+                try { $driveApi->files->delete($privateProbeId, ['supportsAllDrives'=>true]); } catch (Throwable $cleanupError) {
+                    error_log('[Mini-Store setup] Could not remove temporary private Drive probe: ' . $cleanupError->getMessage());
+                }
+            }
+
             $schemaResult = MarketplaceSchema::ensure(new SheetsStore($spreadsheetId, $credentialPath));
         } catch (\Google\Service\Exception $googleError) {
             $googleCode = (int)$googleError->getCode();
