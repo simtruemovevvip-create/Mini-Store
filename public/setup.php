@@ -98,7 +98,7 @@ $platformName = htmlspecialchars((string)AppConfig::get('PLATFORM_NAME', 'Mini S
       <div class="mb-3">
         <div class="form-label">เลือกวิธีเชื่อม Google Drive</div>
         <div class="d-grid gap-2">
-          <label class="status"><input type="radio" name="driveAuthMode" value="service_account" checked><span><strong>Google Shared Drive + Service Account</strong><br><span class="help">สำหรับ Google Workspace ที่มี Shared Drive และเพิ่ม Service Account เป็นสมาชิกได้</span></span></label>
+          <label class="status"><input type="radio" name="driveAuthMode" value="service_account" checked><span><strong>Google Shared Drive + Service Account</strong><br><span class="help">สำหรับ Google Workspace ที่มี Shared Drive และเพิ่ม Service Account เป็น Content Manager หรือ Manager ได้</span></span></label>
           <label class="status"><input type="radio" name="driveAuthMode" value="oauth"><span><strong>Google Drive ส่วนตัว (OAuth 2.0)</strong><br><span class="help">สำหรับ Gmail/Google Drive ทั่วไปที่เก็บไฟล์ใน My Drive ของเจ้าของบัญชี</span></span></label>
         </div>
       </div>
@@ -132,7 +132,7 @@ $platformName = htmlspecialchars((string)AppConfig::get('PLATFORM_NAME', 'Mini S
           <div class="help mt-1">เก็บสลิปชำระเงินและเอกสารส่วนตัว ห้ามเปิดเป็นสาธารณะ</div>
         </div>
       </div>
-      <div id="driveModeHelp" class="callout mt-3">โหมด Shared Drive: สร้าง Shared Drive ใน Google Workspace แล้วเพิ่ม Service Account เป็น Contributor/Content Manager จากนั้นสร้างโฟลเดอร์รูปสินค้าและโฟลเดอร์สลิปไว้ภายใน Shared Drive เดียวกัน</div>
+      <div id="driveModeHelp" class="callout mt-3">โหมด Shared Drive: สร้าง Shared Drive ใน Google Workspace แล้วเพิ่ม Service Account เป็น Content Manager หรือ Manager จากนั้นสร้างโฟลเดอร์รูปสินค้าและโฟลเดอร์สลิปไว้ภายใน Shared Drive ระบบจะทดสอบอัปโหลด/ลบไฟล์ชั่วคราวและทดสอบการแชร์ Anyone ให้กับรูปสินค้าก่อนบันทึก</div>
     </section>
 
     <section class="panel">
