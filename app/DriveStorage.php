@@ -13,12 +13,30 @@ final class DriveStorage
 
     public function __construct()
     {
-        $keyFile = (string)AppConfig::get('GOOGLE_SERVICE_ACCOUNT_JSON', '');
-        if ($keyFile === '' || !is_file($keyFile)) throw new RuntimeException('Google Drive credentials are not configured.');
         $client = new Client();
         $client->setApplicationName(AppConfig::get('PLATFORM_NAME', 'Mini Store'));
-        $client->setAuthConfig($keyFile);
         $client->setScopes([Drive::DRIVE]);
+
+        $authMode = (string)AppConfig::get('GOOGLE_DRIVE_AUTH_MODE', 'service_account');
+        if ($authMode === 'oauth') {
+            $clientId = (string)AppConfig::get('GOOGLE_DRIVE_OAUTH_CLIENT_ID', '');
+            $clientSecret = (string)AppConfig::get('GOOGLE_DRIVE_OAUTH_CLIENT_SECRET', '');
+            $refreshToken = (string)AppConfig::get('GOOGLE_DRIVE_OAUTH_REFRESH_TOKEN', '');
+            if ($clientId === '' || $clientSecret === '' || $refreshToken === '') {
+                throw new RuntimeException('Google Drive OAuth credentials are incomplete. Reconnect the Google Drive account.');
+            }
+            $client->setClientId($clientId);
+            $client->setClientSecret($clientSecret);
+            $token = $client->fetchAccessTokenWithRefreshToken($refreshToken);
+            if (!is_array($token) || empty($token['access_token'])) {
+                throw new RuntimeException('Google Drive OAuth token could not be refreshed. Reconnect the Google Drive account.');
+            }
+        } else {
+            $keyFile = (string)AppConfig::get('GOOGLE_SERVICE_ACCOUNT_JSON', '');
+            if ($keyFile === '' || !is_file($keyFile)) throw new RuntimeException('Google Drive service-account credentials are not configured.');
+            $client->setAuthConfig($keyFile);
+        }
+
         $this->api = new Drive($client);
         $this->maxBytes = (int)AppConfig::get('MAX_UPLOAD_BYTES', '8388608');
     }
@@ -48,12 +66,13 @@ final class DriveStorage
             'data' => file_get_contents($file['tmp_name']),
             'mimeType' => $mime,
             'uploadType' => 'multipart',
-            'fields' => 'id,name,mimeType'
+            'fields' => 'id,name,mimeType',
+            'supportsAllDrives' => true
         ]);
 
         if (!$private) {
             $permission = new Permission(['type' => 'anyone', 'role' => 'reader']);
-            $this->api->permissions->create($created->getId(), $permission, ['fields' => 'id']);
+            $this->api->permissions->create($created->getId(), $permission, ['fields' => 'id', 'supportsAllDrives' => true]);
         }
 
         return [
@@ -67,7 +86,7 @@ final class DriveStorage
 
     public function privateImage(string $fileId): array
     {
-        $response = $this->api->files->get($fileId, ['alt' => 'media']);
+        $response = $this->api->files->get($fileId, ['alt' => 'media', 'supportsAllDrives' => true]);
         $body = $response->getBody();
         return ['data' => $body->getContents(), 'mime' => $body->getHeaderLine('Content-Type') ?: 'application/octet-stream'];
     }
