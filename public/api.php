@@ -18,10 +18,64 @@ function api_input(): array
 {
     $type = $_SERVER['CONTENT_TYPE'] ?? '';
     if (str_contains($type, 'application/json')) {
-        $data = json_decode(file_get_contents('php://input'), true);
+        $raw = file_get_contents('php://input');
+        if (strlen($raw) > 250000) throw new InvalidArgumentException('ข้อมูลตั้งค่ามีขนาดใหญ่เกินกำหนด');
+        $data = json_decode($raw, true);
         return is_array($data) ? $data : [];
     }
     return $_POST;
+}
+
+function setup_google_id(string $value, string $kind): string
+{
+    $value = trim($value);
+    if ($value === '') throw new InvalidArgumentException('กรุณาระบุ ' . $kind);
+    if (preg_match('~/(?:spreadsheets/d|folders|file/d)/([A-Za-z0-9_-]+)~', $value, $m)) {
+        $value = $m[1];
+    }
+    if (!preg_match('/^[A-Za-z0-9_-]{10,}$/', $value)) {
+        throw new InvalidArgumentException($kind . ' ไม่ถูกต้อง กรุณาใส่ ID หรือ URL จาก Google');
+    }
+    return $value;
+}
+
+function setup_vercel_request(string $method, string $path, string $token, ?array $payload = null): array
+{
+    if (!function_exists('curl_init')) throw new RuntimeException('PHP cURL ไม่พร้อมใช้งาน');
+    $curl = curl_init('https://api.vercel.com' . $path);
+    $headers = ['Authorization: Bearer ' . $token, 'Accept: application/json'];
+    $options = [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CUSTOMREQUEST => strtoupper($method),
+        CURLOPT_HTTPHEADER => $headers,
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_TIMEOUT => 35,
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2
+    ];
+    if ($payload !== null) {
+        $body = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($body === false) throw new RuntimeException('ไม่สามารถเตรียมข้อมูลส่งให้ Vercel ได้');
+        $headers[] = 'Content-Type: application/json';
+        $options[CURLOPT_HTTPHEADER] = $headers;
+        $options[CURLOPT_POSTFIELDS] = $body;
+    }
+    curl_setopt_array($curl, $options);
+    $response = curl_exec($curl);
+    $curlError = curl_error($curl);
+    $status = (int)curl_getinfo($curl, CURLINFO_HTTP_CODE);
+    curl_close($curl);
+    if ($response === false) throw new RuntimeException('เชื่อมต่อ Vercel API ไม่สำเร็จ: ' . $curlError);
+    $data = json_decode((string)$response, true);
+    if ($status < 200 || $status >= 300) {
+        $message = (string)($data['error']['message'] ?? $data['message'] ?? '');
+        if ($status === 401) $message = 'Vercel Access Token ไม่ถูกต้องหรือหมดอายุ';
+        elseif ($status === 403) $message = 'Token นี้ไม่มีสิทธิ์จัดการ Environment Variables หรือ Deploy โปรเจกต์นี้';
+        elseif ($status === 404) $message = 'ไม่พบ Vercel Project หรือ Team ที่กำหนด';
+        elseif ($message === '') $message = 'Vercel API ตอบกลับ HTTP ' . $status;
+        throw new RuntimeException($message);
+    }
+    return is_array($data) ? $data : [];
 }
 
 try {
@@ -58,14 +112,41 @@ try {
             ]);
         }
         if ($action === 'setup-status') {
-            $db = app_store();
-            MarketplaceSchema::ensure($db);
-            $hasUsers = count($db->all('Users')) > 0;
+            $serviceAccount = (string)AppConfig::get('GOOGLE_SERVICE_ACCOUNT_JSON', '');
+            $spreadsheetId = (string)AppConfig::get('GOOGLE_SPREADSHEET_ID', '');
+            $publicFolder = (string)AppConfig::get('DRIVE_PUBLIC_FOLDER_ID', '');
+            $privateFolder = (string)AppConfig::get('DRIVE_PRIVATE_FOLDER_ID', '');
+            $databaseConfigured = $serviceAccount !== '' && is_file($serviceAccount) && $spreadsheetId !== '';
+            $driveConfigured = $publicFolder !== '' && $privateFolder !== '';
+            $hasUsers = false;
+            $connectionOk = false;
+            $connectionMessage = '';
+            if ($databaseConfigured) {
+                try {
+                    $db = app_store();
+                    $db->sheetTitles();
+                    $connectionOk = true;
+                    $hasUsers = count($db->all('Users')) > 0;
+                } catch (Throwable $connectionError) {
+                    $connectionMessage = 'เชื่อม Google Sheets ไม่สำเร็จ กรุณาตรวจสอบ ID, สิทธิ์แชร์ และเปิด Google Sheets API';
+                }
+            }
             $tokenReady = strlen((string)AppConfig::get('APP_SETUP_TOKEN', '')) >= 32;
+            $missing = [];
+            if (!$serviceAccount || !is_file($serviceAccount)) $missing[] = 'GOOGLE_SERVICE_ACCOUNT_JSON';
+            if (!$spreadsheetId) $missing[] = 'GOOGLE_SPREADSHEET_ID';
+            if (!$publicFolder) $missing[] = 'DRIVE_PUBLIC_FOLDER_ID';
+            if (!$privateFolder) $missing[] = 'DRIVE_PRIVATE_FOLDER_ID';
             api_json(['ok'=>true,'data'=>[
-                'setup_available'=>!$hasUsers && $tokenReady,
+                'configured'=>$connectionOk && $driveConfigured,
+                'database_configured'=>$databaseConfigured,
+                'database_connected'=>$connectionOk,
+                'drive_configured'=>$driveConfigured,
+                'missing'=>$missing,
+                'connection_message'=>$connectionMessage,
                 'has_users'=>$hasUsers,
-                'setup_token_configured'=>$tokenReady
+                'setup_token_configured'=>$tokenReady,
+                'setup_available'=>!$hasUsers && $tokenReady && $connectionOk && $driveConfigured
             ]]);
         }
         if ($action === 'products') api_json(['ok'=>true,'data'=>(new MarketplaceService())->products($_GET)]);
@@ -77,6 +158,154 @@ try {
     $input = api_input();
     $csrf = (string)($_SERVER['HTTP_X_CSRF_TOKEN'] ?? $input['csrf'] ?? '');
     if (!hash_equals(app_csrf(), $csrf)) api_json(['ok'=>false,'message'=>'CSRF token ไม่ถูกต้อง กรุณาโหลดหน้าใหม่'],419);
+
+    if ($action === 'configureGoogle') {
+        $setupToken = (string)AppConfig::get('APP_SETUP_TOKEN', '');
+        if (strlen($setupToken) < 32 || !hash_equals($setupToken, (string)($input['setup_token'] ?? ''))) {
+            throw new DomainException('Setup Token ไม่ถูกต้อง กรุณาตรวจสอบ APP_SETUP_TOKEN ใน Vercel', 403);
+        }
+
+        $vercelToken = trim((string)($input['vercel_token'] ?? ''));
+        $serviceJson = trim((string)($input['google_service_account_json'] ?? ''));
+        if (str_starts_with($serviceJson, "\\xEF\\xBB\\xBF")) $serviceJson = substr($serviceJson, 3);
+        if ($vercelToken === '' || strlen($vercelToken) < 20) throw new InvalidArgumentException('กรุณากรอก Vercel Access Token');
+        if ($serviceJson === '' || strlen($serviceJson) > 150000) throw new InvalidArgumentException('กรุณาวาง Service Account JSON ให้ครบถ้วน (ไม่เกิน 150 KB)');
+
+        $credentialData = json_decode($serviceJson, true);
+        if (!is_array($credentialData) || ($credentialData['type'] ?? '') !== 'service_account'
+            || empty($credentialData['client_email']) || empty($credentialData['private_key'])) {
+            throw new InvalidArgumentException('Service Account JSON ไม่ถูกต้อง ต้องเป็นไฟล์ Key ของ Service Account จาก Google Cloud');
+        }
+
+        $spreadsheetId = setup_google_id((string)($input['spreadsheet_id'] ?? ''), 'Google Spreadsheet ID');
+        $publicFolderId = setup_google_id((string)($input['drive_public_folder_id'] ?? ''), 'Drive Public Folder ID');
+        $privateFolderId = setup_google_id((string)($input['drive_private_folder_id'] ?? ''), 'Drive Private Folder ID');
+        if ($publicFolderId === $privateFolderId) throw new InvalidArgumentException('โฟลเดอร์รูปสินค้ากับโฟลเดอร์สลิปต้องเป็นคนละโฟลเดอร์');
+
+        $projectId = (string)AppConfig::get('VERCEL_PROJECT_ID', '');
+        $teamId = (string)AppConfig::get('VERCEL_TEAM_ID', '');
+        $projectName = (string)AppConfig::get('VERCEL_PROJECT_NAME', 'mini-store');
+        $gitOrg = (string)AppConfig::get('VERCEL_GIT_ORG', '');
+        $gitRepo = (string)AppConfig::get('VERCEL_GIT_REPO', '');
+        $gitBranch = (string)AppConfig::get('VERCEL_GIT_BRANCH', 'main');
+        if ($projectId === '' || $teamId === '' || $gitOrg === '' || $gitRepo === '') {
+            throw new RuntimeException('ยังไม่ได้กำหนดข้อมูลเชื่อมต่อโปรเจกต์ Vercel ให้ครบ');
+        }
+
+        // Verify the Vercel token before doing Google setup work.
+        setup_vercel_request('GET', '/v2/user', $vercelToken);
+
+        $credentialPath = sys_get_temp_dir() . '/mini-store-setup-' . bin2hex(random_bytes(12)) . '.json';
+        try {
+            if (file_put_contents($credentialPath, $serviceJson, LOCK_EX) === false) {
+                throw new RuntimeException('ไม่สามารถสร้างไฟล์ Credential ชั่วคราวได้');
+            }
+            @chmod($credentialPath, 0600);
+
+            $googleClient = new GoogleClient();
+            $googleClient->setApplicationName((string)AppConfig::get('PLATFORM_NAME', 'Mini Store'));
+            $googleClient->setAuthConfig($credentialPath);
+            $googleClient->setScopes([
+                GoogleServiceSheets::SPREADSHEETS,
+                GoogleServiceDrive::DRIVE
+            ]);
+
+            $sheetsApi = new GoogleServiceSheets($googleClient);
+            $spreadsheet = $sheetsApi->spreadsheets->get($spreadsheetId, [
+                'fields' => 'spreadsheetId,properties.title'
+            ]);
+            $spreadsheetTitle = (string)($spreadsheet->getProperties()->getTitle() ?? '');
+
+            $driveApi = new GoogleServiceDrive($googleClient);
+            $publicFolder = $driveApi->files->get($publicFolderId, [
+                'fields' => 'id,name,mimeType,trashed',
+                'supportsAllDrives' => true
+            ]);
+            $privateFolder = $driveApi->files->get($privateFolderId, [
+                'fields' => 'id,name,mimeType,trashed',
+                'supportsAllDrives' => true
+            ]);
+            foreach ([$publicFolder, $privateFolder] as $folder) {
+                if ($folder->getMimeType() !== 'application/vnd.google-apps.folder' || $folder->getTrashed()) {
+                    throw new InvalidArgumentException('Google Drive ID ที่ระบุไม่ใช่โฟลเดอร์ที่ใช้งานได้');
+                }
+            }
+
+            $schemaResult = MarketplaceSchema::ensure(new SheetsStore($spreadsheetId, $credentialPath));
+        } catch (\Google\Service\Exception $googleError) {
+            $googleCode = (int)$googleError->getCode();
+            $googleMessage = strtolower($googleError->getMessage());
+            if ($googleCode === 403 && (str_contains($googleMessage, 'accessnotconfigured') || str_contains($googleMessage, 'has not been used'))) {
+                throw new RuntimeException('กรุณาเปิด Google Sheets API และ Google Drive API ใน Google Cloud Console ก่อน');
+            }
+            if ($googleCode === 403 || $googleCode === 404) {
+                throw new RuntimeException('Google ปฏิเสธการเข้าถึง กรุณาแชร์ Spreadsheet และโฟลเดอร์ Drive ทั้งสองให้กับ ' . $credentialData['client_email'] . ' ด้วยสิทธิ์ Editor');
+            }
+            throw new RuntimeException('ตรวจสอบ Google API ไม่สำเร็จ (HTTP ' . $googleCode . '): ' . $googleError->getMessage());
+        } finally {
+            if (is_file($credentialPath)) @unlink($credentialPath);
+        }
+
+        $environment = [
+            ['key'=>'GOOGLE_SERVICE_ACCOUNT_JSON','value'=>$serviceJson,'type'=>'sensitive','target'=>['production','preview'],'comment'=>'Google service account private key for Mini-Store'],
+            ['key'=>'GOOGLE_SPREADSHEET_ID','value'=>$spreadsheetId,'type'=>'sensitive','target'=>['production','preview'],'comment'=>'Mini-Store primary Google Sheets database'],
+            ['key'=>'DRIVE_PUBLIC_FOLDER_ID','value'=>$publicFolderId,'type'=>'sensitive','target'=>['production','preview'],'comment'=>'Mini-Store public product image folder'],
+            ['key'=>'DRIVE_PRIVATE_FOLDER_ID','value'=>$privateFolderId,'type'=>'sensitive','target'=>['production','preview'],'comment'=>'Mini-Store private slips and documents folder']
+        ];
+
+        $plainSettings = [
+            'PLATFORM_NAME' => trim((string)($input['platform_name'] ?? 'Mini Store')) ?: 'Mini Store',
+            'APP_TIMEZONE' => trim((string)($input['app_timezone'] ?? 'Asia/Yangon')) ?: 'Asia/Yangon',
+            'APP_CURRENCY' => trim((string)($input['app_currency'] ?? 'THB')) ?: 'THB',
+            'APP_CURRENCY_SYMBOL' => trim((string)($input['app_currency_symbol'] ?? '฿')) ?: '฿',
+            'DEFAULT_GP_PERCENT' => trim((string)($input['default_gp_percent'] ?? '10')) ?: '10',
+            'MIN_PAYOUT_AMOUNT' => trim((string)($input['min_payout_amount'] ?? '100')) ?: '100',
+            'MAX_UPLOAD_BYTES' => '8388608',
+            'UNPAID_ORDER_HOURS' => '24'
+        ];
+        foreach (['PLATFORM_BANK_NAME'=>'bank_name','PLATFORM_BANK_ACCOUNT_NAME'=>'bank_account_name',
+                  'PLATFORM_BANK_ACCOUNT_NO'=>'bank_account_no','PLATFORM_PROMPTPAY_ID'=>'promptpay_id',
+                  'PLATFORM_QR_IMAGE_URL'=>'qr_image_url'] as $envKey=>$inputKey) {
+            $plainSettings[$envKey] = trim((string)($input[$inputKey] ?? ''));
+        }
+        foreach ($plainSettings as $key=>$value) {
+            $environment[] = ['key'=>$key,'value'=>$value,'type'=>'plain','target'=>['production','preview','development']];
+        }
+
+        // The Vercel token is used only for this request; it is never written to storage or logs.
+        unset($input['vercel_token']);
+        $envPath = '/v10/projects/' . rawurlencode($projectId) . '/env?upsert=true&teamId=' . rawurlencode($teamId);
+        setup_vercel_request('POST', $envPath, $vercelToken, $environment);
+
+        $deployment = null;
+        $deploymentError = '';
+        try {
+            $deploymentPath = '/v13/deployments?forceNew=1&skipAutoDetectionConfirmation=1&teamId=' . rawurlencode($teamId);
+            $deployment = setup_vercel_request('POST', $deploymentPath, $vercelToken, [
+                'name' => $projectName,
+                'project' => $projectId,
+                'target' => 'production',
+                'gitSource' => ['type'=>'github','org'=>$gitOrg,'repo'=>$gitRepo,'ref'=>$gitBranch],
+                'projectSettings' => ['framework'=>'container','rootDirectory'=>null,'outputDirectory'=>null]
+            ]);
+        } catch (Throwable $deployError) {
+            $deploymentError = 'บันทึกค่าเชื่อมต่อสำเร็จ แต่สั่ง Deploy อัตโนมัติไม่สำเร็จ กรุณา Redeploy จาก Vercel Dashboard';
+            error_log('[Mini-Store setup] Vercel deploy trigger failed: ' . $deployError->getMessage());
+        }
+
+        $deploymentUrl = (string)($deployment['url'] ?? $deployment['deployment']['url'] ?? '');
+        api_json(['ok'=>true,'data'=>[
+            'configured'=>true,
+            'spreadsheet_name'=>$spreadsheetTitle,
+            'service_account_email'=>(string)$credentialData['client_email'],
+            'created_tabs'=>$schemaResult['created_tabs'] ?? [],
+            'total_tabs'=>$schemaResult['total_tabs'] ?? 0,
+            'environment_variables_saved'=>count($environment),
+            'deployment_triggered'=>$deploymentUrl !== '',
+            'deployment_url'=>$deploymentUrl !== '' ? 'https://' . $deploymentUrl : '',
+            'deployment_message'=>$deploymentError
+        ]]);
+    }
 
     if ($action === 'setupAdmin') {
         $setupToken = (string)AppConfig::get('APP_SETUP_TOKEN', '');
