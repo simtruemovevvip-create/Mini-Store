@@ -56,7 +56,7 @@ if ($GLOBALS['APP_COOKIE_SESSION']) {
     }
     register_shutdown_function(static function () use ($cookieOptions, $secret): void {
         if (!empty($GLOBALS['APP_DESTROY_SESSION'])) {
-            setcookie('mini_store_session', '', $cookieOptions + ['expires' => time() - 3600]);
+            setcookie('mini_store_session', '', array_merge($cookieOptions, ['expires' => time() - 3600]));
             return;
         }
         $payload = json_encode(['exp'=>time()+43200, 'data'=>$_SESSION], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
