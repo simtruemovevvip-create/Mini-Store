@@ -10,7 +10,7 @@ require_once $root . '/app/bootstrap.php';
 
 // First-run guard: the Sheets backend can be either Google Apps Script or
 // the legacy direct Google API integration. Drive uploads remain separately
-// configured through OAuth or a Workspace Shared Drive service account.
+// configured through the same signed Apps Script bridge or legacy Google API credentials.
 $sheetsBackend = strtolower((string)AppConfig::get('GOOGLE_SHEETS_BACKEND', 'google_api'));
 $serviceAccount = (string)AppConfig::get('GOOGLE_SERVICE_ACCOUNT_JSON', '');
 $serviceAccountReady = $serviceAccount !== '' && is_file($serviceAccount);
@@ -26,7 +26,17 @@ $driveBackend = strtolower((string)AppConfig::get(
     $sheetsBackend === 'apps_script' ? 'apps_script' : 'google_api'
 ));
 if ($driveBackend === 'apps_script') {
-    $driveReady = $googleReady;
+    $driveReady = false;
+    if ($googleReady) {
+        try {
+            $bridgeStatus = (new SheetsStore())->ping();
+            $googleReady = !empty($bridgeStatus['spreadsheetId']);
+            $driveReady = !empty($bridgeStatus['driveConfigured']);
+        } catch (Throwable $connectionError) {
+            $googleReady = false;
+            $driveReady = false;
+        }
+    }
 } else {
     $driveAuthMode = (string)AppConfig::get('GOOGLE_DRIVE_AUTH_MODE', 'service_account');
     $driveOAuthReady = $driveAuthMode !== 'oauth' || (
