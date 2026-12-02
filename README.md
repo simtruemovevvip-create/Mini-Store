@@ -22,7 +22,7 @@ This is an MVP foundation, not a payment-gateway or courier integration. Payment
 
 - PHP 8.2+, Composer, PHP sessions on cPanel and encrypted stateless cookie sessions on Vercel, `password_hash()`
 - Bootstrap 5, vanilla JavaScript, SweetAlert2, Chart.js
-- Google Sheets API and Google Drive API
+- Google Apps Script Web App bridge for Google Sheets and Drive (plus legacy direct Google API support)
 - HTTPS required in production
 
 ## Requirements
@@ -76,28 +76,24 @@ For deployments that intentionally keep the older direct Google API integration,
 
 ## Deploy to Vercel (PHP container)
 
-This repository includes `Dockerfile.vercel` and `vercel.json`. Vercel does not run this PHP project as a static site. It must build the FrankenPHP container and serve the PHP app from `/app/public`.
+This repository includes `Dockerfile.vercel` and `vercel.json`. Vercel builds the FrankenPHP container and serves the PHP app from `/app/public`.
 
 1. In Vercel, import `simtruemovevvip-create/Mini-Store` and select branch `main`.
-2. In Project Settings → Build and Deployment, set Root Directory to the repository root (`./`), not `public/`. Keep the Output Directory empty. The repository's `vercel.json` selects the Container framework and `Dockerfile.vercel` builds the app.
-3. Add these Environment Variables to the Vercel Project (Production and Preview):
-   - `APP_SESSION_SECRET`: a unique random secret of at least 32 characters.
-   - `APP_SETUP_TOKEN`: a separate random secret of at least 32 characters. The first-run wizard and first-admin endpoint require it.
-   - `VERCEL_PROJECT_ID`, `VERCEL_TEAM_ID`, `VERCEL_PROJECT_NAME`, `VERCEL_GIT_ORG`, `VERCEL_GIT_REPO`, and `VERCEL_GIT_BRANCH`: project metadata used by the setup wizard. These are not secrets.
-4. Enable **Google Sheets API** and **Google Drive API** in Google Cloud. Create two Drive folders and share the Spreadsheet and both folders with the service account email as Editor. Keep the private slips folder private.
-5. Open the site root. When Google connection values are missing, the site automatically redirects to `/setup.php`.
-6. For the recommended connection, follow **Recommended Google Apps Script bridge** above and set the five Apps Script Environment Variables manually in Vercel Project Settings. You do not need to enter a Vercel Access Token in Mini Store.
-7. After redeploying, open `https://YOUR-VERCEL-DOMAIN/setup.php`. The page checks the signed Apps Script connection and reports whether the Spreadsheet and Drive folders are accessible.
-8. When the setup page reports success, open `https://YOUR-VERCEL-DOMAIN/setup-admin.php` and create the first Admin account with a unique password of at least 12 characters. The endpoint blocks additional first-admin creation once a user exists.
-9. Test `https://YOUR-VERCEL-DOMAIN/health.php`. Then open the root URL and test the storefront.
+2. In Project Settings → Build and Deployment, set Root Directory to the repository root (`./`), not `public/`. Keep the Output Directory empty.
+3. Add `APP_SESSION_SECRET` and `APP_SETUP_TOKEN` (each at least 32 random characters) to the Vercel Project for Production and Preview. The encrypted cookie session and first-admin setup require them.
+4. Follow **Recommended Google Apps Script bridge** above. Create the Spreadsheet and two Drive folders, paste `google-apps-script/Code.gs` into Apps Script, set its Script Properties, authorize the script and deploy it as a Web App.
+5. Add the five Apps Script Environment Variables to Vercel Project Settings. This connection does not need a Google Service Account JSON, Google OAuth Client, or Vercel Access Token.
+6. Redeploy Production. Open the site root; when the connection is not ready it redirects to `/setup.php`. The setup page tests the signed connection to the Spreadsheet and both Drive folders.
+7. After the page reports success, open `https://YOUR-VERCEL-DOMAIN/setup-admin.php` and create the first Admin account with a unique password of at least 12 characters. The endpoint blocks additional first-admin creation once a user exists.
+8. Test `https://YOUR-VERCEL-DOMAIN/health.php`, then open the root URL and test the storefront.
 
 Vercel-specific behavior:
 - The encrypted cookie session is used because Vercel container instances are stateless and may scale across instances. Set `APP_SESSION_SECRET` or the app will stop with a configuration error.
-- The first-run Setup Wizard uses a Vercel Access Token supplied by the owner for one request. The token is not stored. Google service-account JSON and OAuth refresh credentials are stored as Sensitive Vercel Environment Variables; service-account JSON is written to a temporary file at runtime so the Google PHP SDK can read it. Temporary files are not committed to Git.
-- Google API keys are not used for private Sheets/Drive access. In Apps Script mode, both Google Sheets and Drive run under the script owner's Google identity. The legacy direct Google API mode still supports Service Account or Drive OAuth.
-- Product images are public by link in Drive. The setup wizard tests public sharing permission before completion. Payment slips and payout proofs remain private and are only streamed after Admin authorization.
+- In Apps Script mode the PHP server signs every bridge request with HMAC-SHA256. The shared secret is kept in Vercel Environment Variables and Apps Script Script Properties; it is never sent to browser JavaScript. Vercel Access Tokens are not used by the bridge.
+- The Apps Script Web App executes as its owner. Its public endpoint requires a valid signature, timestamp and nonce for every read/write operation. The script uses `LockService` for mutating operations and checks the configured Spreadsheet ID.
+- Product images are public by link in Drive. Payment slips and payout proofs remain private in the configured private folder and are only streamed after Admin authorization.
 - This version uses Google Sheets and a local container lock for checkout. That lock is not shared across Vercel instances, and multi-tab Sheets writes are not atomic. Treat this as a low-volume MVP; do not use it for high-concurrency or financial-critical checkout without moving orders, inventory and wallet ledger to a transactional database/atomic service.
-- The Vercel Container runtime is currently in beta and uses Vercel's container/function limits. Check your Vercel project plan and current runtime availability.
+- Apps Script has execution and service quotas and is not a transactional database. For high-concurrency or financial-critical checkout, move orders, inventory and wallet ledger to a transactional database such as PostgreSQL/MySQL.
 
 ## Environment settings
 
