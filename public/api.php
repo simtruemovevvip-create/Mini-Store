@@ -618,7 +618,11 @@ try {
 } catch (Throwable $e) {
     error_log('[Mini-Store API] '.$e);
     $rawMessage = $e->getMessage();
-    if (str_contains($rawMessage, 'Google Sheets configuration is missing.')) {
+    if ($action === 'configureGoogle' || $action === 'driveOAuthStart') {
+        // Setup handlers throw intentionally curated validation messages.
+        // These are safe to return to the setup owner and are needed to fix permissions.
+        $message = $rawMessage;
+    } elseif (str_contains($rawMessage, 'Google Sheets configuration is missing.')) {
         $message = 'ยังไม่ได้เชื่อมฐานข้อมูล Google Sheets: กรุณาตั้งค่า GOOGLE_SERVICE_ACCOUNT_JSON และ GOOGLE_SPREADSHEET_ID ใน Vercel';
     } elseif (AppConfig::get('APP_DEBUG','false') === 'true') {
         $message = $rawMessage;
