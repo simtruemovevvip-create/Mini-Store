@@ -337,20 +337,46 @@ try {
             if (is_file($credentialPath)) @unlink($credentialPath);
         }
 
+        $appBaseUrl = rtrim(trim((string)($input['app_base_url'] ?? '')), '/');
+        $baseParts = parse_url($appBaseUrl);
+        if (!$baseParts || ($baseParts['scheme'] ?? '') !== 'https' || empty($baseParts['host'])
+            || isset($baseParts['user']) || isset($baseParts['pass']) || isset($baseParts['query']) || isset($baseParts['fragment']) || isset($baseParts['port'])) {
+            throw new InvalidArgumentException('URL หลักของเว็บไซต์ต้องเป็น HTTPS และไม่มี path ต่อท้าย');
+        }
+
+        $timezone = trim((string)($input['app_timezone'] ?? 'Asia/Yangon')) ?: 'Asia/Yangon';
+        try { new DateTimeZone($timezone); } catch (Throwable $e) { throw new InvalidArgumentException('เขตเวลาไม่ถูกต้อง'); }
+        $currency = strtoupper(trim((string)($input['app_currency'] ?? 'THB')));
+        if (!preg_match('/^[A-Z]{3}$/', $currency)) throw new InvalidArgumentException('รหัสสกุลเงินต้องเป็นตัวอักษรภาษาอังกฤษ 3 ตัว');
+        $currencySymbol = trim((string)($input['app_currency_symbol'] ?? '฿')) ?: '฿';
+        $platformName = trim((string)($input['platform_name'] ?? 'Mini Store')) ?: 'Mini Store';
+        $gpPercent = (float)($input['default_gp_percent'] ?? 10);
+        $minPayout = (float)($input['min_payout_amount'] ?? 100);
+        if ($platformName === '' || mb_strlen($platformName) > 80 || $gpPercent < 0 || $gpPercent > 50 || $minPayout < 0) {
+            throw new InvalidArgumentException('ชื่อแพลตฟอร์ม, GP หรือยอดถอนขั้นต่ำไม่ถูกต้อง');
+        }
+
         $environment = [
             ['key'=>'GOOGLE_SERVICE_ACCOUNT_JSON','value'=>$serviceJson,'type'=>'sensitive','target'=>['production','preview'],'comment'=>'Google service account private key for Mini-Store'],
             ['key'=>'GOOGLE_SPREADSHEET_ID','value'=>$spreadsheetId,'type'=>'sensitive','target'=>['production','preview'],'comment'=>'Mini-Store primary Google Sheets database'],
             ['key'=>'DRIVE_PUBLIC_FOLDER_ID','value'=>$publicFolderId,'type'=>'sensitive','target'=>['production','preview'],'comment'=>'Mini-Store public product image folder'],
             ['key'=>'DRIVE_PRIVATE_FOLDER_ID','value'=>$privateFolderId,'type'=>'sensitive','target'=>['production','preview'],'comment'=>'Mini-Store private slips and documents folder']
         ];
+        if ($driveAuthMode === 'oauth') {
+            $environment[] = ['key'=>'GOOGLE_DRIVE_OAUTH_CLIENT_ID','value'=>(string)$oauthData['client_id'],'type'=>'sensitive','target'=>['production','preview'],'comment'=>'Google OAuth client id used for Drive storage'];
+            $environment[] = ['key'=>'GOOGLE_DRIVE_OAUTH_CLIENT_SECRET','value'=>(string)$oauthData['client_secret'],'type'=>'sensitive','target'=>['production','preview'],'comment'=>'Google OAuth client secret used for Drive storage'];
+            $environment[] = ['key'=>'GOOGLE_DRIVE_OAUTH_REFRESH_TOKEN','value'=>(string)$oauthData['refresh_token'],'type'=>'sensitive','target'=>['production','preview'],'comment'=>'Google OAuth refresh token used for Drive storage'];
+        }
 
         $plainSettings = [
-            'PLATFORM_NAME' => trim((string)($input['platform_name'] ?? 'Mini Store')) ?: 'Mini Store',
-            'APP_TIMEZONE' => trim((string)($input['app_timezone'] ?? 'Asia/Yangon')) ?: 'Asia/Yangon',
-            'APP_CURRENCY' => trim((string)($input['app_currency'] ?? 'THB')) ?: 'THB',
-            'APP_CURRENCY_SYMBOL' => trim((string)($input['app_currency_symbol'] ?? '฿')) ?: '฿',
-            'DEFAULT_GP_PERCENT' => trim((string)($input['default_gp_percent'] ?? '10')) ?: '10',
-            'MIN_PAYOUT_AMOUNT' => trim((string)($input['min_payout_amount'] ?? '100')) ?: '100',
+            'GOOGLE_DRIVE_AUTH_MODE' => $driveAuthMode,
+            'APP_BASE_URL' => $appBaseUrl,
+            'PLATFORM_NAME' => $platformName,
+            'APP_TIMEZONE' => $timezone,
+            'APP_CURRENCY' => $currency,
+            'APP_CURRENCY_SYMBOL' => $currencySymbol,
+            'DEFAULT_GP_PERCENT' => (string)$gpPercent,
+            'MIN_PAYOUT_AMOUNT' => (string)$minPayout,
             'MAX_UPLOAD_BYTES' => '8388608',
             'UNPAID_ORDER_HOURS' => '24'
         ];
@@ -367,6 +393,8 @@ try {
         unset($input['vercel_token']);
         $envPath = '/v10/projects/' . rawurlencode($projectId) . '/env?upsert=true&teamId=' . rawurlencode($teamId);
         setup_vercel_request('POST', $envPath, $vercelToken, $environment);
+        unset($_SESSION['google_drive_oauth_pending']);
+        if ($driveAuthMode === 'oauth') unset($_SESSION['google_drive_oauth']);
 
         $deployment = null;
         $deploymentError = '';
