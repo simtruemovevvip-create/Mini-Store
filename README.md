@@ -58,24 +58,25 @@ This repository includes `Dockerfile.vercel` and `vercel.json`. Vercel does not 
 
 1. In Vercel, import `simtruemovevvip-create/Mini-Store` and select branch `main`.
 2. In Project Settings → Build and Deployment, set Root Directory to the repository root (`./`), not `public/`. Keep the Output Directory empty. The repository's `vercel.json` selects the Container framework and `Dockerfile.vercel` builds the app.
-3. Add these Environment Variables for Production (and Preview too, if you want Preview deployments to work):
-   - `APP_SESSION_SECRET`: a unique random secret of at least 32 characters. Generate one locally with `php -r "echo bin2hex(random_bytes(32)), PHP_EOL;"`. Do not reuse the example value.
-   - `APP_SETUP_TOKEN`: another unique random secret of at least 32 characters. Keep it secret; it protects the one-time first-admin setup page.
-   - `GOOGLE_SERVICE_ACCOUNT_JSON`: paste the complete service-account JSON document as the secret value (not a filesystem path on Vercel).
-   - `GOOGLE_SPREADSHEET_ID`: the Spreadsheet ID.
-   - `DRIVE_PUBLIC_FOLDER_ID` and `DRIVE_PRIVATE_FOLDER_ID`: the two Drive folder IDs.
-   - `APP_TIMEZONE`, `APP_CURRENCY`, `APP_CURRENCY_SYMBOL`, `PLATFORM_NAME`.
-   - `PLATFORM_BANK_NAME`, `PLATFORM_BANK_ACCOUNT_NAME`, `PLATFORM_BANK_ACCOUNT_NO`, and optionally `PLATFORM_PROMPTPAY_ID`, `PLATFORM_QR_IMAGE_URL`.
-   - `DEFAULT_GP_PERCENT`, `MIN_PAYOUT_AMOUNT`, `MAX_UPLOAD_BYTES`, and `UNPAID_ORDER_HOURS`.
-4. In Google Cloud, enable Sheets API and Drive API. Share the Spreadsheet and both Drive folders with the service account email. Keep the private slips folder private.
-5. Redeploy from Vercel after saving the Environment Variables. Each push to `main` should trigger a new deployment.
-6. After Google Sheets is connected, open `https://YOUR-VERCEL-DOMAIN/setup-admin.php`, reveal/copy `APP_SETUP_TOKEN` from Vercel Environment Variables, and create the first Admin account. Use a unique password of at least 12 characters. This endpoint closes automatically after the first user is created.
-7. Remove `APP_SETUP_TOKEN` from Vercel Environment Variables and redeploy after first-admin setup.
-8. Test `https://YOUR-VERCEL-DOMAIN/health.php`. It should return a small JSON response with `ok: true`. Then open the root URL and test the storefront.
+3. Add these Environment Variables to the Vercel Project (Production and Preview):
+   - `APP_SESSION_SECRET`: a unique random secret of at least 32 characters.
+   - `APP_SETUP_TOKEN`: a separate random secret of at least 32 characters. The first-run wizard and first-admin endpoint require it.
+   - `VERCEL_PROJECT_ID`, `VERCEL_TEAM_ID`, `VERCEL_PROJECT_NAME`, `VERCEL_GIT_ORG`, `VERCEL_GIT_REPO`, and `VERCEL_GIT_BRANCH`: project metadata used by the setup wizard. These are not secrets.
+4. Enable **Google Sheets API** and **Google Drive API** in Google Cloud. Create two Drive folders and share the Spreadsheet and both folders with the service account email as Editor. Keep the private slips folder private.
+5. Open the site root. When Google connection values are missing, the site automatically redirects to `/setup.php`.
+6. In the Setup Wizard, enter:
+   - The `APP_SETUP_TOKEN` from Vercel.
+   - A temporary Vercel Access Token with access to this team/project. It is used only during the request to save Environment Variables and trigger a deployment; it is not stored by the application.
+   - The complete Google Service Account JSON, Spreadsheet ID, Public Drive Folder ID, and Private Drive Folder ID.
+   - Optional platform, currency and payment account settings.
+7. The wizard verifies the Vercel token, tests read/write access to the Spreadsheet, checks both Drive folders, creates missing database tabs/headers without demo data, writes Google credentials and IDs as Sensitive Vercel Environment Variables, and starts a new Production deployment. Environment changes apply to new deployments, not already-running deployments.
+8. When the new deployment is `READY`, open `https://YOUR-VERCEL-DOMAIN/setup-admin.php` and create the first Admin account with a unique password of at least 12 characters. The endpoint blocks additional first-admin creation once a user exists.
+9. Test `https://YOUR-VERCEL-DOMAIN/health.php`. It reports which non-secret connection settings are present. Then open the root URL and test the storefront.
 
 Vercel-specific behavior:
 - The encrypted cookie session is used because Vercel container instances are stateless and may scale across instances. Set `APP_SESSION_SECRET` or the app will stop with a configuration error.
-- Google service-account JSON is written to a temporary file at runtime so the Google PHP SDK can read it. The temporary file is not committed to Git.
+- The first-run Setup Wizard uses a Vercel Access Token supplied by the owner for one request. The token is not stored. Google service-account JSON is validated and then stored as a Sensitive Vercel Environment Variable; at runtime it is written to a temporary file so the Google PHP SDK can read it. The temporary file is not committed to Git.
+- Google API keys are not used for private Sheets/Drive access. Use a Service Account JSON key, enable Sheets API and Drive API, and share each resource with the Service Account email.
 - Product images are public by link in Drive. Payment slips and payout proofs remain private and are only streamed after Admin authorization.
 - This version uses Google Sheets and a local container lock for checkout. That lock is not shared across Vercel instances, and multi-tab Sheets writes are not atomic. Treat this as a low-volume MVP; do not use it for high-concurrency or financial-critical checkout without moving orders, inventory and wallet ledger to a transactional database/atomic service.
 - The Vercel Container runtime is currently in beta and uses Vercel's container/function limits. Check your Vercel project plan and current runtime availability.
