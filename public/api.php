@@ -102,6 +102,7 @@ try {
                 'ok'=>true,
                 'csrf'=>app_csrf(),
                 'user'=>app_user(),
+                'drive_oauth_connected'=>!empty($_SESSION['google_drive_oauth']['refresh_token']),
                 'platform'=>[
                     'name'=>AppConfig::get('PLATFORM_NAME','Mini Store'),
                     'currency'=>AppConfig::get('APP_CURRENCY','THB'),
@@ -163,6 +164,45 @@ try {
     $input = api_input();
     $csrf = (string)($_SERVER['HTTP_X_CSRF_TOKEN'] ?? $input['csrf'] ?? '');
     if (!hash_equals(app_csrf(), $csrf)) api_json(['ok'=>false,'message'=>'CSRF token ไม่ถูกต้อง กรุณาโหลดหน้าใหม่'],419);
+
+    if ($action === 'driveOAuthStart') {
+        $setupToken = (string)AppConfig::get('APP_SETUP_TOKEN', '');
+        if (strlen($setupToken) < 32 || !hash_equals($setupToken, (string)($input['setup_token'] ?? ''))) {
+            throw new DomainException('Setup Token ไม่ถูกต้อง กรุณาตรวจสอบ APP_SETUP_TOKEN ใน Vercel', 403);
+        }
+        $clientId = trim((string)($input['oauth_client_id'] ?? ''));
+        $clientSecret = trim((string)($input['oauth_client_secret'] ?? ''));
+        $baseUrl = rtrim(trim((string)($input['app_base_url'] ?? '')), '/');
+        $parts = parse_url($baseUrl);
+        if ($clientId === '' || $clientSecret === '' || !str_ends_with($clientId, '.apps.googleusercontent.com')) {
+            throw new InvalidArgumentException('Google OAuth Client ID หรือ Client Secret ไม่ถูกต้อง');
+        }
+        if (!$parts || ($parts['scheme'] ?? '') !== 'https' || empty($parts['host']) || isset($parts['user']) || isset($parts['pass']) || isset($parts['query']) || isset($parts['fragment']) || isset($parts['port'])) {
+            throw new InvalidArgumentException('เว็บไซต์ต้องเปิดผ่าน HTTPS เพื่อเริ่ม Google OAuth');
+        }
+        $redirectUri = $baseUrl . '/google-drive-oauth.php';
+        $state = bin2hex(random_bytes(32));
+        $oauthClient = new GoogleClient();
+        $oauthClient->setClientId($clientId);
+        $oauthClient->setClientSecret($clientSecret);
+        $oauthClient->setRedirectUri($redirectUri);
+        $oauthClient->setScopes([
+            GoogleServiceDrive::DRIVE,
+            'https://www.googleapis.com/auth/userinfo.email'
+        ]);
+        $oauthClient->setAccessType('offline');
+        $oauthClient->setPrompt('consent');
+        $oauthClient->setState($state);
+        $_SESSION['google_drive_oauth_pending'] = [
+            'client_id'=>$clientId,
+            'client_secret'=>$clientSecret,
+            'redirect_uri'=>$redirectUri,
+            'base_url'=>$baseUrl,
+            'state'=>$state,
+            'created_at'=>time()
+        ];
+        api_json(['ok'=>true,'data'=>['auth_url'=>$oauthClient->createAuthUrl(),'redirect_uri'=>$redirectUri]]);
+    }
 
     if ($action === 'configureGoogle') {
         $setupToken = (string)AppConfig::get('APP_SETUP_TOKEN', '');
