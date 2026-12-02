@@ -25,7 +25,10 @@ COPY app/ /app/app/
 COPY public/ /app/public/
 COPY scripts/ /app/scripts/
 COPY storage/ /app/storage/
-COPY Caddyfile /etc/caddy/Caddyfile
+# IMPORTANT: FrankenPHP's image CMD reads /etc/frankenphp/Caddyfile.
+# Copy directly to that exact path; copying /etc/caddy/Caddyfile can leave
+# FrankenPHP's hard-linked default config unchanged inside the image.
+COPY Caddyfile /etc/frankenphp/Caddyfile
 
 RUN mkdir -p /app/storage \
     && chown -R www-data:www-data /app/storage \
@@ -34,6 +37,3 @@ RUN mkdir -p /app/storage \
 ENV APP_ENV=production
 ENV APP_DEBUG=false
 ENV VERCEL=1
-
-# The FrankenPHP base image entrypoint runs the Caddy/FrankenPHP server.
-# Caddyfile listens on Vercel's injected PORT (80 by default).
