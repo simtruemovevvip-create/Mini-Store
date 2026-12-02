@@ -86,11 +86,13 @@ final class SheetsStore
 
     public function append(string $sheet, array $record): void
     {
-        $headers = MarketplaceSchema::TABLES[$sheet] ?? null;
-        if (!$headers) throw new InvalidArgumentException('Unknown sheet: ' . $sheet);
+        $schemaHeaders = MarketplaceSchema::TABLES[$sheet] ?? null;
+        if (!$schemaHeaders) throw new InvalidArgumentException('Unknown sheet: ' . $sheet);
+        $headerRows = $this->rawValues($sheet, 'A1:ZZ1');
+        $headers = $headerRows[0] ?? $schemaHeaders;
         $row = [];
         foreach ($headers as $header) {
-            $value = $record[$header] ?? '';
+            $value = $record[(string)$header] ?? '';
             $row[] = is_array($value)
                 ? json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
                 : (string)$value;
