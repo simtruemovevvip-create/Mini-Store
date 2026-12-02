@@ -227,7 +227,7 @@ final class MarketplaceService
             }
         }
 
-        $lock = fopen(AppConfig::root().'/storage/checkout.lock','c+');
+        $lock = fopen(sys_get_temp_dir().'/mini-store-checkout-'.hash('sha256',AppConfig::root()).'.lock','c+');
         if (!$lock || !flock($lock, LOCK_EX)) throw new RuntimeException('ไม่สามารถล็อกการสั่งซื้อได้');
         try {
             $productMap = [];
@@ -442,7 +442,7 @@ final class MarketplaceService
     {
         $hours = max(1, min(168, $hours));
         $cutoff = time() - ($hours * 3600);
-        $lock = fopen(AppConfig::root().'/storage/checkout.lock', 'c+');
+        $lock = fopen(sys_get_temp_dir().'/mini-store-checkout-'.hash('sha256',AppConfig::root()).'.lock', 'c+');
         if (!$lock || !flock($lock, LOCK_EX)) throw new RuntimeException('ไม่สามารถล็อกงานคืนสต็อกได้');
         $expired = [];
         try {
