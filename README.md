@@ -60,6 +60,7 @@ This repository includes `Dockerfile.vercel` and `vercel.json`. Vercel does not 
 2. In Project Settings → Build and Deployment, set Root Directory to the repository root (`./`), not `public/`. Keep the Output Directory empty. The repository's `vercel.json` selects the Container framework and `Dockerfile.vercel` builds the app.
 3. Add these Environment Variables for Production (and Preview too, if you want Preview deployments to work):
    - `APP_SESSION_SECRET`: a unique random secret of at least 32 characters. Generate one locally with `php -r "echo bin2hex(random_bytes(32)), PHP_EOL;"`. Do not reuse the example value.
+   - `APP_SETUP_TOKEN`: another unique random secret of at least 32 characters. Keep it secret; it protects the one-time first-admin setup page.
    - `GOOGLE_SERVICE_ACCOUNT_JSON`: paste the complete service-account JSON document as the secret value (not a filesystem path on Vercel).
    - `GOOGLE_SPREADSHEET_ID`: the Spreadsheet ID.
    - `DRIVE_PUBLIC_FOLDER_ID` and `DRIVE_PRIVATE_FOLDER_ID`: the two Drive folder IDs.
@@ -68,7 +69,9 @@ This repository includes `Dockerfile.vercel` and `vercel.json`. Vercel does not 
    - `DEFAULT_GP_PERCENT`, `MIN_PAYOUT_AMOUNT`, `MAX_UPLOAD_BYTES`, and `UNPAID_ORDER_HOURS`.
 4. In Google Cloud, enable Sheets API and Drive API. Share the Spreadsheet and both Drive folders with the service account email. Keep the private slips folder private.
 5. Redeploy from Vercel after saving the Environment Variables. Each push to `main` should trigger a new deployment.
-6. Test `https://YOUR-VERCEL-DOMAIN/health.php`. It should return a small JSON response with `ok: true`. Then open the root URL and test the storefront.
+6. After Google Sheets is connected, open `https://YOUR-VERCEL-DOMAIN/setup-admin.php`, reveal/copy `APP_SETUP_TOKEN` from Vercel Environment Variables, and create the first Admin account. Use a unique password of at least 12 characters. This endpoint closes automatically after the first user is created.
+7. Remove `APP_SETUP_TOKEN` from Vercel Environment Variables and redeploy after first-admin setup.
+8. Test `https://YOUR-VERCEL-DOMAIN/health.php`. It should return a small JSON response with `ok: true`. Then open the root URL and test the storefront.
 
 Vercel-specific behavior:
 - The encrypted cookie session is used because Vercel container instances are stateless and may scale across instances. Set `APP_SESSION_SECRET` or the app will stop with a configuration error.
