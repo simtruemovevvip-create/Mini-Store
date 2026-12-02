@@ -1,3 +1,18 @@
+# Mini Store
+
+## Native Google Apps Script Web App edition
+
+The repository now includes a complete Apps Script edition imported from the companion Online-Store project:
+
+- `apps-script/Code.gs` — full server-side marketplace logic.
+- `apps-script/Index.html` — storefront, account portals, seller center, and owner/admin UI.
+- `apps-script/appsscript.json` — V8 Web App manifest.
+- `apps-script/README.md` — setup and deployment instructions.
+
+This is the edition to deploy when using **Google Apps Script Web App directly**. It uses its own Script Properties and a dedicated Google Spreadsheet because its data schema differs from the existing Vercel/PHP edition. Do not point both editions at the same Spreadsheet.
+
+The original `google-apps-script/Code.gs` remains the signed Sheets/Drive bridge for the Vercel/PHP edition. These are two different deployment modes; do not merge their `Code.gs` files into one Apps Script project.
+
 # Mini-Store — Hosted Multi-Vendor Marketplace
 
 Mini-Store is a Thai-first, responsive, standalone marketplace for PHP hosting such as cPanel. The browser UI is a single-page application. PHP enforces authentication, roles and ownership on the server. Google Sheets stores application records; Google Drive stores image uploads and private payment slips.
