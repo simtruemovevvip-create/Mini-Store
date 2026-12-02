@@ -94,10 +94,30 @@ function dispatch_(action, data, spreadsheetId) {
 
   switch (String(action || '')) {
     case 'ping':
+      const props = PropertiesService.getScriptProperties();
+      const publicFolderId = String(props.getProperty('MINI_STORE_DRIVE_PUBLIC_FOLDER_ID') || '');
+      const privateFolderId = String(props.getProperty('MINI_STORE_DRIVE_PRIVATE_FOLDER_ID') || '');
+      let driveConfigured = false;
+      let publicFolderName = '';
+      let privateFolderName = '';
+      if (publicFolderId && privateFolderId && publicFolderId !== privateFolderId) {
+        try {
+          publicFolderName = DriveApp.getFolderById(publicFolderId).getName();
+          const privateFolder = DriveApp.getFolderById(privateFolderId);
+          privateFolderName = privateFolder.getName();
+          const privateAccess = privateFolder.getSharingAccess();
+          driveConfigured = privateAccess !== DriveApp.Access.ANYONE && privateAccess !== DriveApp.Access.ANYONE_WITH_LINK;
+        } catch (driveError) {
+          driveConfigured = false;
+        }
+      }
       return {
         spreadsheetId: spreadsheet.getId(),
         spreadsheetName: spreadsheet.getName(),
-        sheetCount: spreadsheet.getSheets().length
+        sheetCount: spreadsheet.getSheets().length,
+        driveConfigured: driveConfigured,
+        publicFolderName: publicFolderName,
+        privateFolderName: privateFolderName
       };
 
     case 'sheetTitles':
