@@ -14,8 +14,15 @@ require_once $root . '/app/bootstrap.php';
 $googleCredential = (string)AppConfig::get('GOOGLE_SERVICE_ACCOUNT_JSON', '');
 $googleReady = $googleCredential !== '' && is_file($googleCredential)
     && (string)AppConfig::get('GOOGLE_SPREADSHEET_ID', '') !== '';
+$driveAuthMode = (string)AppConfig::get('GOOGLE_DRIVE_AUTH_MODE', 'service_account');
+$driveOAuthReady = $driveAuthMode !== 'oauth' || (
+    (string)AppConfig::get('GOOGLE_DRIVE_OAUTH_CLIENT_ID', '') !== ''
+    && (string)AppConfig::get('GOOGLE_DRIVE_OAUTH_CLIENT_SECRET', '') !== ''
+    && (string)AppConfig::get('GOOGLE_DRIVE_OAUTH_REFRESH_TOKEN', '') !== ''
+);
 $driveReady = (string)AppConfig::get('DRIVE_PUBLIC_FOLDER_ID', '') !== ''
-    && (string)AppConfig::get('DRIVE_PRIVATE_FOLDER_ID', '') !== '';
+    && (string)AppConfig::get('DRIVE_PRIVATE_FOLDER_ID', '') !== ''
+    && $driveOAuthReady;
 if (!$googleReady || !$driveReady) {
     header('Location: /setup.php', true, 302);
     exit;
