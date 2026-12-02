@@ -231,7 +231,8 @@ function updateById_(spreadsheet, data) {
       if (columnIndex < 0 || key === idColumn) return;
       values[rowIndex][columnIndex] = serializeCell_(changes[key]);
     });
-    sheet.getRange(rowIndex + 1, 1, 1, lastCol).setValues([values[rowIndex]]);
+    const safeRow = values[rowIndex].map(serializeCell_);
+    sheet.getRange(rowIndex + 1, 1, 1, lastCol).setValues([safeRow]);
     SpreadsheetApp.flush();
     return { updated: true, row: rowIndex + 1 };
   }
@@ -314,6 +315,7 @@ function normalizeRows_(input) {
 function serializeCell_(value) {
   if (value === null || value === undefined) return '';
   if (typeof value === 'object') return JSON.stringify(value);
+  if (typeof value === 'string' && value.startsWith('=')) return "'" + value;
   return value;
 }
 
@@ -342,7 +344,10 @@ function parseStartCell_(range) {
   return { row: row, col: col };
 }
 function trimTrailingEmpty_(values) {
-  while (values.length && values[values.length - 1].every(function(cell) { return cell === ''; })) values.pop();
+  values.forEach(function(row) {
+    while (row.length && row[row.length - 1] === '') row.pop();
+  });
+  while (values.length && values[values.length - 1].length === 0) values.pop();
   return values;
 }
 
