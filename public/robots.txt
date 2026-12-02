@@ -1,0 +1,2 @@
+User-agent: *
+Disallow: /api.php?private_slip=
