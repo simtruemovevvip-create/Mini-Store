@@ -438,6 +438,53 @@ final class MarketplaceService
         return ['shop'=>$shop]+$this->wallet($shop['shop_id']);
     }
 
+    public function expireUnpaidOrders(int $hours = 24): array
+    {
+        $hours = max(1, min(168, $hours));
+        $cutoff = time() - ($hours * 3600);
+        $lock = fopen(AppConfig::root().'/storage/checkout.lock', 'c+');
+        if (!$lock || !flock($lock, LOCK_EX)) throw new RuntimeException('ไม่สามารถล็อกงานคืนสต็อกได้');
+        $expired = [];
+        try {
+            foreach ($this->db->all('Orders') as $order) {
+                if ($order['status'] !== 'pending_payment') continue;
+                $created = strtotime((string)$order['created_at']);
+                if (!$created || $created > $cutoff) continue;
+                $checkout = $this->db->find('Checkouts', 'checkout_id', $order['checkout_id']);
+                if (!$checkout || $checkout['payment_status'] !== 'awaiting_slip') continue;
+
+                $items = array_values(array_filter($this->db->all('OrderItems'), fn($item) => $item['order_id'] === $order['order_id']));
+                foreach ($items as $item) {
+                    $product = $this->db->find('Products', 'product_id', $item['product_id']);
+                    if (!$product) continue;
+                    $before = (int)$product['stock'];
+                    $qty = (int)$item['quantity'];
+                    $after = $before + $qty;
+                    $this->db->updateById('Products', 'product_id', $product['product_id'], ['stock'=>(string)$after,'updated_at'=>$this->now()]);
+                    $this->db->append('InventoryLogs', [
+                        'log_id'=>$this->id(),'shop_id'=>$order['shop_id'],'product_id'=>$product['product_id'],
+                        'change_qty'=>(string)$qty,'before_qty'=>(string)$before,'after_qty'=>(string)$after,
+                        'reason'=>'unpaid_order_expired','reference_id'=>$order['order_id'],'created_at'=>$this->now()
+                    ]);
+                }
+                $this->db->updateById('Orders','order_id',$order['order_id'],['status'=>'cancelled','updated_at'=>$this->now()]);
+                $expired[] = $order['order_id'];
+
+                $related = array_values(array_filter($this->db->all('Orders'), fn($o)=>$o['checkout_id']===$order['checkout_id']));
+                $allCancelled = count($related)>0 && count(array_filter($related, fn($o)=>$o['status']!=='cancelled'))===0;
+                if ($allCancelled) {
+                    $this->db->updateById('Checkouts','checkout_id',$order['checkout_id'],['payment_status'=>'expired','updated_at'=>$this->now()]);
+                    $this->notify($order['customer_id'],'คำสั่งซื้อหมดเวลาชำระเงิน','ระบบยกเลิกคำสั่งซื้อและคืนสต็อกแล้ว');
+                }
+                app_audit('expire_unpaid_order','order',$order['order_id']);
+            }
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+        return ['expired_orders'=>$expired,'count'=>count($expired)];
+    }
+
     public function adminShops(): array { app_require_role(['admin']); return $this->db->all('Shops'); }
     public function adminOrders(): array { app_require_role(['admin']); return $this->db->all('Orders'); }
     public function adminPayouts(): array
