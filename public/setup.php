@@ -183,15 +183,52 @@ async function parseResponse(response){
  if(!response.ok||!json.ok)throw new Error(json.message||'ไม่สามารถดำเนินการได้');
  return json.data??json;
 }
+const setupDraftKey='miniStoreSetupDraftV1';
+function selectedDriveMode(){return document.querySelector('input[name="driveAuthMode"]:checked')?.value||'service_account'}
+function updateDriveMode(){
+ const oauth=selectedDriveMode()==='oauth';
+ $('driveOauthFields').classList.toggle('hidden',!oauth);
+ $('driveModeHelp').textContent=oauth
+  ?'โหมด OAuth: สร้าง OAuth Client แบบ Web application ใน Google Cloud แล้วเพิ่ม Authorized Redirect URI ตาม URL ด้านบน โฟลเดอร์ทั้งสองต้องอยู่ใน Drive ของบัญชีที่คุณอนุญาต หรือแชร์ให้บัญชีนั้นเป็น Editor'
+  :'โหมด Shared Drive: สร้าง Shared Drive ใน Google Workspace แล้วเพิ่ม Service Account เป็น Contributor/Content Manager จากนั้นสร้างโฟลเดอร์รูปสินค้าและโฟลเดอร์สลิปไว้ภายใน Shared Drive';
+}
+function saveSetupDraft(){
+ const ids=['serviceAccountJson','spreadsheetId','publicFolderId','privateFolderId','platformName','appTimezone','appCurrency','appCurrencySymbol','defaultGp','minPayout','bankName','bankAccountName','bankAccountNo','promptpayId','qrImageUrl','oauthClientId','oauthClientSecret'];
+ const draft={drive_mode:selectedDriveMode()};
+ for(const id of ids) draft[id]=$(id).value;
+ try{sessionStorage.setItem(setupDraftKey,JSON.stringify(draft))}catch(e){}
+}
+function restoreSetupDraft(){
+ try{
+  const draft=JSON.parse(sessionStorage.getItem(setupDraftKey)||'null');
+  if(!draft)return;
+  Object.keys(draft).forEach(key=>{if($(key))$(key).value=draft[key]??''});
+  const radio=document.querySelector('input[name="driveAuthMode"][value="'+(draft.drive_mode||'service_account')+'"]');
+  if(radio)radio.checked=true;
+ }catch(e){}
+}
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 function safeDeploymentUrl(value){
  try{const url=new URL(String(value||''));return url.protocol==='https:'&&url.hostname.endsWith('.vercel.app')?url.href:''}
  catch{return ''}
 }
 async function boot(){
+ restoreSetupDraft();
+ updateDriveMode();
+ $('oauthRedirectUri').textContent=window.location.origin+'/google-drive-oauth.php';
+ const oauthResult=new URLSearchParams(window.location.search).get('drive_oauth');
  try{
   const init=await parseResponse(await fetch('api.php?action=init',{credentials:'same-origin'}));
   csrfToken=init.csrf||'';
+  if(init.drive_oauth_connected){
+   document.querySelector('input[name="driveAuthMode"][value="oauth"]').checked=true;
+   $('oauthStatus').textContent='เชื่อมต่อ Google Drive แล้ว สามารถใช้โฟลเดอร์ใน My Drive ของบัญชีนี้ได้';
+  }
+  updateDriveMode();
+  if(oauthResult==='connected'){$('oauthStatus').textContent='ยืนยันบัญชี Google Drive สำเร็จแล้ว กรุณากรอก Setup Token และ Vercel Access Token เพื่อบันทึกการเชื่อมต่อ'}
+  else if(oauthResult==='denied'){$('oauthStatus').textContent='ยกเลิกการอนุญาต Google Drive'}
+  else if(oauthResult==='error'){$('oauthStatus').textContent='เชื่อมต่อ Google Drive ไม่สำเร็จ กรุณาตรวจ OAuth Client และ Authorized Redirect URI'}
+  if(oauthResult)history.replaceState({},document.title,window.location.pathname);
   const status=await parseResponse(await fetch('api.php?action=setup-status',{credentials:'same-origin'}));
   if(status.configured){
    const detail=status.has_users?'ฐานข้อมูลและ Drive เชื่อมต่อแล้ว ระบบมีบัญชีผู้ใช้แล้ว':'ฐานข้อมูลและ Drive เชื่อมต่อแล้ว เหลือสร้างบัญชีเจ้าของระบบครั้งแรก';
@@ -236,6 +273,10 @@ $('connectionForm').addEventListener('submit',async event=>{
    spreadsheet_id:$('spreadsheetId').value,
    drive_public_folder_id:$('publicFolderId').value,
    drive_private_folder_id:$('privateFolderId').value,
+   drive_auth_mode:selectedDriveMode(),
+   oauth_client_id:$('oauthClientId').value,
+   oauth_client_secret:$('oauthClientSecret').value,
+   app_base_url:window.location.origin,
    platform_name:$('platformName').value,
    app_timezone:$('appTimezone').value,
    app_currency:$('appCurrency').value,
@@ -253,7 +294,7 @@ $('connectionForm').addEventListener('submit',async event=>{
    headers:{'Content-Type':'application/json','X-CSRF-Token':csrfToken},
    body:JSON.stringify(payload)
   }));
-  $('vercelToken').value='';$('serviceAccountJson').value='';$('serviceAccountFile').value='';$('setupToken').value='';
+  $('vercelToken').value='';$('serviceAccountJson').value='';$('serviceAccountFile').value='';$('setupToken').value='';$('oauthClientSecret').value='';sessionStorage.removeItem(setupDraftKey);
   $('serviceAccountInfo').textContent='Credential ถูกส่งไปบันทึกเป็น Sensitive Environment Variable แล้ว';
   const deploymentHref=safeDeploymentUrl(data.deployment_url);
   let html='<div class="status good"><i class="bi bi-check-circle-fill status-icon"></i><div><div class="fw-semibold">ตรวจสอบและบันทึกการเชื่อมต่อสำเร็จ</div><div class="help">Google Sheet: '+escapeHtml(data.spreadsheet_name||'เชื่อมต่อแล้ว')+' · สร้าง '+Number((data.created_tabs||[]).length)+' Sheet ใหม่ · ทั้งหมด '+Number(data.total_tabs||0)+' Sheet<br>Service Account: '+escapeHtml(data.service_account_email||'')+'<br>บันทึก Environment Variables: '+Number(data.environment_variables_saved||0)+'</div>'+(deploymentHref?'<div class="mt-2"><a class="result-link" target="_blank" rel="noopener" href="'+escapeHtml(deploymentHref)+'">เปิด Deployment ใหม่ <i class="bi bi-box-arrow-up-right"></i></a></div>':'')+(data.deployment_message?'<div class="help mt-2">'+escapeHtml(data.deployment_message)+'</div>':'')+'</div></div>';
@@ -267,6 +308,27 @@ $('connectionForm').addEventListener('submit',async event=>{
   $('resultBox').classList.remove('hidden');
  }finally{
   $('connectionForm').classList.remove('loading');button.disabled=false;button.innerHTML='<i class="bi bi-plug me-2"></i>ตรวจสอบและเชื่อมต่อระบบ';
+ }
+});
+document.querySelectorAll('input[name="driveAuthMode"]').forEach(radio=>radio.addEventListener('change',updateDriveMode));
+$('connectDriveButton').addEventListener('click',async()=>{
+ const setupToken=$('setupToken').value.trim();
+ const clientId=$('oauthClientId').value.trim();
+ const clientSecret=$('oauthClientSecret').value.trim();
+ if(!setupToken||!clientId||!clientSecret){$('oauthStatus').textContent='กรุณากรอก Setup Token, OAuth Client ID และ Client Secret ก่อน';return}
+ if(!clientId.endsWith('.apps.googleusercontent.com')){$('oauthStatus').textContent='OAuth Client ID ไม่ถูกต้อง';return}
+ saveSetupDraft();
+ const button=$('connectDriveButton');button.disabled=true;button.innerHTML='<span class="spinner-border spinner-border-sm me-2"></span>กำลังเปิด Google Authorization…';
+ try{
+  const data=await parseResponse(await fetch('api.php?action=driveOAuthStart',{
+   method:'POST',credentials:'same-origin',
+   headers:{'Content-Type':'application/json','X-CSRF-Token':csrfToken},
+   body:JSON.stringify({setup_token:setupToken,oauth_client_id:clientId,oauth_client_secret:clientSecret,app_base_url:window.location.origin})
+  }));
+  window.location.href=data.auth_url;
+ }catch(error){
+  $('oauthStatus').textContent=error.message;
+  button.disabled=false;button.innerHTML='<i class="bi bi-google me-2"></i>เชื่อมต่อบัญชี Google Drive';
  }
 });
 boot();
