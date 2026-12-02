@@ -21,6 +21,11 @@ const MS = Object.freeze({
   MAX_WRITE_CELLS: 50000
 });
 
+function jsonOutput_(data) {
+  return ContentService.createTextOutput(JSON.stringify(data))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
 function doGet() {
   return jsonOutput_({
     ok: true,
@@ -93,7 +98,7 @@ function dispatch_(action, data, spreadsheetId) {
   const spreadsheet = SpreadsheetApp.openById(spreadsheetId);
 
   switch (String(action || '')) {
-    case 'ping':
+    case 'ping': {
       const props = PropertiesService.getScriptProperties();
       const publicFolderId = String(props.getProperty('MINI_STORE_DRIVE_PUBLIC_FOLDER_ID') || '');
       const privateFolderId = String(props.getProperty('MINI_STORE_DRIVE_PRIVATE_FOLDER_ID') || '');
@@ -119,6 +124,7 @@ function dispatch_(action, data, spreadsheetId) {
         publicFolderName: publicFolderName,
         privateFolderName: privateFolderName
       };
+    }
 
     case 'sheetTitles':
       return spreadsheet.getSheets().map(function(sheet) {
