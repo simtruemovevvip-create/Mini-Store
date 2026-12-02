@@ -11,10 +11,10 @@ final class SheetsStore
     private Sheets $api;
     private string $spreadsheetId;
 
-    public function __construct()
+    public function __construct(?string $spreadsheetId = null, ?string $keyFile = null)
     {
-        $this->spreadsheetId = (string) AppConfig::get('GOOGLE_SPREADSHEET_ID', '');
-        $keyFile = (string) AppConfig::get('GOOGLE_SERVICE_ACCOUNT_JSON', '');
+        $this->spreadsheetId = $spreadsheetId ?? (string) AppConfig::get('GOOGLE_SPREADSHEET_ID', '');
+        $keyFile = $keyFile ?? (string) AppConfig::get('GOOGLE_SERVICE_ACCOUNT_JSON', '');
         if ($this->spreadsheetId === '' || $keyFile === '' || !is_file($keyFile)) {
             throw new RuntimeException('Google Sheets configuration is missing.');
         }
