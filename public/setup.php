@@ -193,7 +193,7 @@ function updateDriveMode(){
   :'โหมด Shared Drive: สร้าง Shared Drive ใน Google Workspace แล้วเพิ่ม Service Account เป็น Contributor/Content Manager จากนั้นสร้างโฟลเดอร์รูปสินค้าและโฟลเดอร์สลิปไว้ภายใน Shared Drive';
 }
 function saveSetupDraft(){
- const ids=['serviceAccountJson','spreadsheetId','publicFolderId','privateFolderId','platformName','appTimezone','appCurrency','appCurrencySymbol','defaultGp','minPayout','bankName','bankAccountName','bankAccountNo','promptpayId','qrImageUrl','oauthClientId','oauthClientSecret'];
+ const ids=['spreadsheetId','publicFolderId','privateFolderId','platformName','appTimezone','appCurrency','appCurrencySymbol','defaultGp','minPayout','bankName','bankAccountName','bankAccountNo','promptpayId','qrImageUrl','oauthClientId'];
  const draft={drive_mode:selectedDriveMode()};
  for(const id of ids) draft[id]=$(id).value;
  try{sessionStorage.setItem(setupDraftKey,JSON.stringify(draft))}catch(e){}
@@ -275,7 +275,6 @@ $('connectionForm').addEventListener('submit',async event=>{
    drive_private_folder_id:$('privateFolderId').value,
    drive_auth_mode:selectedDriveMode(),
    oauth_client_id:$('oauthClientId').value,
-   oauth_client_secret:$('oauthClientSecret').value,
    app_base_url:window.location.origin,
    platform_name:$('platformName').value,
    app_timezone:$('appTimezone').value,
