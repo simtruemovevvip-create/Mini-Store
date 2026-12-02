@@ -240,6 +240,22 @@ try {
         // Verify the Vercel token before doing Google setup work.
         setup_vercel_request('GET', '/v2/user', $vercelToken);
 
+        @set_time_limit(180);
+        $driveAuthMode = strtolower(trim((string)($input['drive_auth_mode'] ?? 'service_account')));
+        if (!in_array($driveAuthMode, ['service_account','oauth'], true)) {
+            throw new InvalidArgumentException('รูปแบบการเชื่อมต่อ Google Drive ไม่ถูกต้อง');
+        }
+        $oauthData = $_SESSION['google_drive_oauth'] ?? null;
+        if ($driveAuthMode === 'oauth') {
+            if (!is_array($oauthData) || empty($oauthData['refresh_token'])) {
+                throw new InvalidArgumentException('กรุณากดเชื่อมต่อบัญชี Google Drive ด้วย OAuth ก่อนบันทึกการตั้งค่า');
+            }
+            if (!hash_equals((string)$oauthData['client_id'], trim((string)($input['oauth_client_id'] ?? '')))
+                || !hash_equals((string)$oauthData['client_secret'], trim((string)($input['oauth_client_secret'] ?? '')))) {
+                throw new InvalidArgumentException('OAuth Client ID/Secret ไม่ตรงกับบัญชี Google ที่เชื่อมต่อ กรุณาเชื่อมต่อใหม่');
+            }
+        }
+
         $credentialPath = sys_get_temp_dir() . '/mini-store-setup-' . bin2hex(random_bytes(12)) . '.json';
         try {
             if (file_put_contents($credentialPath, $serviceJson, LOCK_EX) === false) {
@@ -247,13 +263,12 @@ try {
             }
             @chmod($credentialPath, 0600);
 
+            // Sheets always uses the service account. Drive can use either a
+            // Workspace Shared Drive (service account) or the owner's OAuth account.
             $googleClient = new GoogleClient();
             $googleClient->setApplicationName((string)AppConfig::get('PLATFORM_NAME', 'Mini Store'));
             $googleClient->setAuthConfig($credentialPath);
-            $googleClient->setScopes([
-                GoogleServiceSheets::SPREADSHEETS,
-                GoogleServiceDrive::DRIVE
-            ]);
+            $googleClient->setScopes([GoogleServiceSheets::SPREADSHEETS]);
 
             $sheetsApi = new GoogleServiceSheets($googleClient);
             $spreadsheet = $sheetsApi->spreadsheets->get($spreadsheetId, [
@@ -261,30 +276,61 @@ try {
             ]);
             $spreadsheetTitle = (string)($spreadsheet->getProperties()->getTitle() ?? '');
 
-            $driveApi = new GoogleServiceDrive($googleClient);
+            if ($driveAuthMode === 'oauth') {
+                $driveClient = new GoogleClient();
+                $driveClient->setApplicationName((string)AppConfig::get('PLATFORM_NAME', 'Mini Store'));
+                $driveClient->setClientId((string)$oauthData['client_id']);
+                $driveClient->setClientSecret((string)$oauthData['client_secret']);
+                $driveClient->setRedirectUri((string)$oauthData['redirect_uri']);
+                $driveClient->setScopes([GoogleServiceDrive::DRIVE]);
+                $driveToken = $driveClient->fetchAccessTokenWithRefreshToken((string)$oauthData['refresh_token']);
+                if (!is_array($driveToken) || empty($driveToken['access_token'])) {
+                    throw new RuntimeException('Google Drive OAuth หมดอายุหรือถูกเพิกถอน กรุณากดเชื่อมต่อบัญชี Google อีกครั้ง');
+                }
+            } else {
+                $driveClient = new GoogleClient();
+                $driveClient->setApplicationName((string)AppConfig::get('PLATFORM_NAME', 'Mini Store'));
+                $driveClient->setAuthConfig($credentialPath);
+                $driveClient->setScopes([GoogleServiceDrive::DRIVE]);
+            }
+
+            $driveApi = new GoogleServiceDrive($driveClient);
+            $folderFields = 'id,name,mimeType,trashed,driveId,capabilities(canAddChildren,canShare)';
             $publicFolder = $driveApi->files->get($publicFolderId, [
-                'fields' => 'id,name,mimeType,trashed',
+                'fields' => $folderFields,
                 'supportsAllDrives' => true
             ]);
             $privateFolder = $driveApi->files->get($privateFolderId, [
-                'fields' => 'id,name,mimeType,trashed',
+                'fields' => $folderFields,
                 'supportsAllDrives' => true
             ]);
             foreach ([$publicFolder, $privateFolder] as $folder) {
                 if ($folder->getMimeType() !== 'application/vnd.google-apps.folder' || $folder->getTrashed()) {
                     throw new InvalidArgumentException('Google Drive ID ที่ระบุไม่ใช่โฟลเดอร์ที่ใช้งานได้');
                 }
+                $canAddChildren = $folder->getCapabilities()?->getCanAddChildren() ?? false;
+                if (!$canAddChildren) {
+                    throw new RuntimeException('บัญชี Google ที่เชื่อมต่อไม่มีสิทธิ์ Editor/Contributor ในโฟลเดอร์ Drive ที่เลือก');
+                }
+            }
+            if ($driveAuthMode === 'service_account') {
+                if (!$publicFolder->getDriveId() || !$privateFolder->getDriveId()) {
+                    throw new RuntimeException('Service Account ไม่มีพื้นที่เก็บไฟล์ใน My Drive ส่วนตัว กรุณาใช้โฟลเดอร์ใน Google Shared Drive หรือเปลี่ยนเป็นโหมดเชื่อมต่อ Google Drive ผ่าน OAuth');
+                }
             }
 
             $schemaResult = MarketplaceSchema::ensure(new SheetsStore($spreadsheetId, $credentialPath));
-        } catch (\Google\Service\Exception $googleError) {
+        } catch (\\Google\\Service\\Exception $googleError) {
             $googleCode = (int)$googleError->getCode();
             $googleMessage = strtolower($googleError->getMessage());
             if ($googleCode === 403 && (str_contains($googleMessage, 'accessnotconfigured') || str_contains($googleMessage, 'has not been used'))) {
                 throw new RuntimeException('กรุณาเปิด Google Sheets API และ Google Drive API ใน Google Cloud Console ก่อน');
             }
+            if ($googleCode === 403 && (str_contains($googleMessage, 'storagequotaexceeded') || str_contains($googleMessage, 'service accounts'))) {
+                throw new RuntimeException('Service Account ไม่สามารถเป็นเจ้าของไฟล์ใน My Drive ได้ กรุณาใช้ Shared Drive หรือเลือก OAuth เพื่อเชื่อมต่อ Google Drive บัญชีของคุณ');
+            }
             if ($googleCode === 403 || $googleCode === 404) {
-                throw new RuntimeException('Google ปฏิเสธการเข้าถึง กรุณาแชร์ Spreadsheet และโฟลเดอร์ Drive ทั้งสองให้กับ ' . $credentialData['client_email'] . ' ด้วยสิทธิ์ Editor');
+                throw new RuntimeException('Google ปฏิเสธการเข้าถึง กรุณาตรวจสอบ ID และแชร์ Spreadsheet/Drive Folder ให้กับบัญชี Google ที่เลือกด้วยสิทธิ์ Editor');
             }
             throw new RuntimeException('ตรวจสอบ Google API ไม่สำเร็จ (HTTP ' . $googleCode . '): ' . $googleError->getMessage());
         } finally {
