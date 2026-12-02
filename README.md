@@ -66,18 +66,22 @@ This repository includes `Dockerfile.vercel` and `vercel.json`. Vercel does not 
 5. Open the site root. When Google connection values are missing, the site automatically redirects to `/setup.php`.
 6. In the Setup Wizard, enter:
    - The `APP_SETUP_TOKEN` from Vercel.
-   - A temporary Vercel Access Token with access to this team/project. It is used only during the request to save Environment Variables and trigger a deployment; it is not stored by the application.
-   - The complete Google Service Account JSON, Spreadsheet ID, Public Drive Folder ID, and Private Drive Folder ID.
+   - A temporary Vercel Access Token with access to this team/project. It is used only during the request to save Environment Variables and trigger a deployment; it is not stored by the application. Revoke it after setup if it was created only for this task.
+   - The complete Google Service Account JSON and Spreadsheet ID. Share the Spreadsheet with the Service Account email as Editor. Google Sheets uses the Service Account in both Drive modes.
+   - Choose one Google Drive mode:
+     - **Shared Drive + Service Account**: use folders inside a Google Workspace Shared Drive and add the Service Account as Content Manager or Manager. Do not use an ordinary personal My Drive folder for a Service Account.
+     - **Personal My Drive + OAuth 2.0**: create a Google OAuth Web application Client ID/Secret, enter the Authorized Redirect URI shown by the wizard in Google Cloud, and connect the account. This uses the owner's Drive access and works with normal personal My Drive folders.
+   - Enter the Public product-image folder ID and Private slips/documents folder ID. They must be different folders. The wizard creates and deletes temporary probe files in both folders and verifies that public image sharing is permitted before saving.
    - Optional platform, currency and payment account settings.
-7. The wizard verifies the Vercel token, tests read/write access to the Spreadsheet, checks both Drive folders, creates missing database tabs/headers without demo data, writes Google credentials and IDs as Sensitive Vercel Environment Variables, and starts a new Production deployment. Environment changes apply to new deployments, not already-running deployments.
+7. The wizard verifies the Vercel token, tests read/write access to the Spreadsheet, tests create/delete access to both Drive folders, verifies the public-image permission, creates missing database tabs/headers without demo data, writes credentials as Sensitive Vercel Environment Variables, and starts a new Production deployment. Environment changes apply to new deployments, not already-running deployments.
 8. When the new deployment is `READY`, open `https://YOUR-VERCEL-DOMAIN/setup-admin.php` and create the first Admin account with a unique password of at least 12 characters. The endpoint blocks additional first-admin creation once a user exists.
 9. Test `https://YOUR-VERCEL-DOMAIN/health.php`. It reports which non-secret connection settings are present. Then open the root URL and test the storefront.
 
 Vercel-specific behavior:
 - The encrypted cookie session is used because Vercel container instances are stateless and may scale across instances. Set `APP_SESSION_SECRET` or the app will stop with a configuration error.
-- The first-run Setup Wizard uses a Vercel Access Token supplied by the owner for one request. The token is not stored. Google service-account JSON is validated and then stored as a Sensitive Vercel Environment Variable; at runtime it is written to a temporary file so the Google PHP SDK can read it. The temporary file is not committed to Git.
-- Google API keys are not used for private Sheets/Drive access. Use a Service Account JSON key, enable Sheets API and Drive API, and share each resource with the Service Account email.
-- Product images are public by link in Drive. Payment slips and payout proofs remain private and are only streamed after Admin authorization.
+- The first-run Setup Wizard uses a Vercel Access Token supplied by the owner for one request. The token is not stored. Google service-account JSON and OAuth refresh credentials are stored as Sensitive Vercel Environment Variables; service-account JSON is written to a temporary file at runtime so the Google PHP SDK can read it. Temporary files are not committed to Git.
+- Google API keys are not used for private Sheets/Drive access. Google Sheets uses a Service Account JSON key. Drive can use a Workspace Shared Drive with Service Account access or a personal Drive account connected through OAuth 2.0. Enable Google Sheets API and Google Drive API.
+- Product images are public by link in Drive. The setup wizard tests public sharing permission before completion. Payment slips and payout proofs remain private and are only streamed after Admin authorization.
 - This version uses Google Sheets and a local container lock for checkout. That lock is not shared across Vercel instances, and multi-tab Sheets writes are not atomic. Treat this as a low-volume MVP; do not use it for high-concurrency or financial-critical checkout without moving orders, inventory and wallet ledger to a transactional database/atomic service.
 - The Vercel Container runtime is currently in beta and uses Vercel's container/function limits. Check your Vercel project plan and current runtime availability.
 
