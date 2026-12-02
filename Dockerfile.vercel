@@ -3,6 +3,12 @@
 FROM dunglas/frankenphp:1-php8.3-bookworm AS build
 
 RUN install-php-extensions curl mbstring
+# Composer downloads package archives as ZIP files. Ensure it has an extractor
+# available even when the PHP zip extension is not enabled in the build image.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends unzip \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 WORKDIR /app
 COPY composer.json ./
