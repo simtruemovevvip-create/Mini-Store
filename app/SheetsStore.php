@@ -151,6 +151,21 @@ final class SheetsStore
         );
     }
 
+    public function uploadDriveFile(string $name, string $mimeType, string $base64, bool $private): array
+    {
+        return $this->rpc('uploadDriveFile', [
+            'name' => $name,
+            'mimeType' => $mimeType,
+            'base64' => $base64,
+            'private' => $private
+        ]);
+    }
+
+    public function privateDriveFile(string $fileId): array
+    {
+        return $this->rpc('privateDriveFile', ['fileId' => $fileId]);
+    }
+
     public function all(string $sheet): array
     {
         $values = $this->rawValues($sheet, 'A:ZZ');
