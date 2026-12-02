@@ -35,6 +35,7 @@ require_once $root . '/app/bootstrap.php';
   <div class="top-search"><i class="bi bi-search"></i><input id="globalSearch" placeholder="ค้นหาสินค้า ร้านค้า..." oninput="searchProducts(this.value)"></div>
   <button class="icon-btn" title="ภาษา" onclick="toggleLanguage()"><i class="bi bi-translate"></i></button>
   <button class="icon-btn" title="เปลี่ยนธีม" onclick="toggleTheme()"><i class="bi bi-moon-stars" id="themeIcon"></i></button>
+  <button class="icon-btn" title="การแจ้งเตือน" onclick="openNotifications()"><i class="bi bi-bell"></i></button>
   <button class="icon-btn position-relative" title="ตะกร้า" onclick="openCart()"><i class="bi bi-cart3"></i><span id="cartCount" class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">0</span></button>
   <div id="profileArea"><button class="btn btn-primary btn-sm rounded-3 px-3" onclick="showAuth()">เข้าสู่ระบบ</button></div>
 </header>
@@ -137,6 +138,7 @@ async function callApi(action,data=null,method='POST',isForm=false){
 }
 async function safe(fn){loading(true);try{return await fn()}catch(e){await Swal.fire({icon:'error',title:'ไม่สำเร็จ',text:e.message||'เกิดข้อผิดพลาด'});return null}finally{loading(false)}}
 function toast(message,icon='success'){Swal.fire({toast:true,position:'top-end',icon,title:message,showConfirmButton:false,timer:2600})}
+async function openNotifications(){if(!currentUser){showAuth();return}const rows=await safe(()=>callApi('notifications'));if(!rows)return;const html=rows.length?rows.slice().reverse().map(n=>'<div class="text-start border-bottom py-2" style="border-color:var(--line)!important"><div class="fw-semibold">'+esc(n.title)+'</div><div class="small">'+esc(n.message)+'</div><div class="small muted">'+esc(n.created_at)+'</div></div>').join(''):'<div class="muted">ไม่มีการแจ้งเตือน</div>';Swal.fire({title:'การแจ้งเตือน',html,width:520,confirmButtonText:'ปิด'})}
 function toggleTheme(){const root=document.documentElement;const next=root.getAttribute('data-bs-theme')==='dark'?'light':'dark';root.setAttribute('data-bs-theme',next);localStorage.setItem('mini-theme',next);document.getElementById('themeIcon').className=next==='dark'?'bi bi-moon-stars':'bi bi-sun'}
 function toggleLanguage(){language=language==='th'?'en':'th';toast(language==='th'?'เปลี่ยนภาษาไทยแล้ว':'Language preference set to English');}
 function showAuth(){authMode='login';renderAuthMode();modal('authModal').show()}
@@ -259,7 +261,7 @@ function renderAdminPayments(rows){
 }
 async function approvePayment(id){const c=await Swal.fire({title:'ยืนยันการชำระเงิน?',icon:'question',showCancelButton:true,confirmButtonText:'อนุมัติ'});if(!c.isConfirmed)return;const r=await safe(()=>callApi('approvePayment',{payment_id:id}));if(r){toast('อนุมัติการชำระเงินแล้ว');loadPage('payments')}}
 function renderAdminPayouts(rows){
- document.getElementById('view').innerHTML=pageTitle('คำขอถอนเงิน','ตรวจสอบและอนุมัติการถอนเงินร้านค้า')+'<div class="cardx table-wrap"><table class="table"><thead><tr><th>Payout ID</th><th>Shop ID</th><th>จำนวนเงิน</th><th>บัญชีรับเงิน</th><th>สลิปโอนคืน (ถ้ามี)</th><th></th></tr></thead><tbody>'+(rows||[]).map(p=>'<tr><td>'+esc(p.payout_id)+'</td><td>'+esc(p.shop_id)+'</td><td>'+money(p.amount)+'</td><td>'+esc(p.bank_info)+'</td><td><input type="file" id="payout-slip-'+esc(p.payout_id)+'" class="form-control form-control-sm" accept="image/*"></td><td><button class="btn btn-sm btn-success" onclick="approvePayout('+JSON.stringify(p.payout_id)+')">อนุมัติ</button></td></tr>').join('')+'</tbody></table>'+(rows.length?'':'<div class="empty">ไม่มีคำขอถอนเงิน</div>')+'</div>';
+ document.getElementById('view').innerHTML=pageTitle('คำขอถอนเงิน','ตรวจสอบและอนุมัติการถอนเงินร้านค้า')+'<div class="cardx table-wrap"><table class="table"><thead><tr><th>Payout ID</th><th>Shop ID</th><th>จำนวนเงิน</th><th>บัญชีรับเงิน</th><th>สลิปโอนคืนร้านค้า (จำเป็น)</th><th></th></tr></thead><tbody>'+(rows||[]).map(p=>'<tr><td>'+esc(p.payout_id)+'</td><td>'+esc(p.shop_id)+'</td><td>'+money(p.amount)+'</td><td>'+esc(p.bank_info)+'</td><td><input type="file" id="payout-slip-'+esc(p.payout_id)+'" class="form-control form-control-sm" accept="image/jpeg,image/png,image/webp" required></td><td><button class="btn btn-sm btn-success" onclick="approvePayout('+JSON.stringify(p.payout_id)+')">อนุมัติ</button></td></tr>').join('')+'</tbody></table>'+(rows.length?'':'<div class="empty">ไม่มีคำขอถอนเงิน</div>')+'</div>';
 }
 async function approvePayout(id){const form=new FormData();form.append('payout_id',id);const file=document.getElementById('payout-slip-'+id).files[0];if(file)form.append('slip',file);const r=await safe(()=>callApi('approvePayout',form,'POST',true));if(r){toast('อนุมัติถอนเงินแล้ว');loadPage('payouts')}}
 window.addEventListener('DOMContentLoaded',()=>init().catch(e=>Swal.fire({icon:'error',title:'เริ่มระบบไม่สำเร็จ',text:e.message})));
