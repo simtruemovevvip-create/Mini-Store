@@ -75,7 +75,7 @@ final class MarketplaceService
             throw new DomainException('อีเมลหรือรหัสผ่านไม่ถูกต้อง', 401);
         }
         if ($user['status'] !== 'active') throw new DomainException('บัญชีนี้ถูกระงับหรือยังไม่เปิดใช้งาน', 403);
-        session_regenerate_id(true);
+        app_session_regenerate();
         unset($user['password_hash']);
         $_SESSION['user'] = $user;
         app_csrf();
