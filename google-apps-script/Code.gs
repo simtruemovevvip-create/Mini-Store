@@ -17,7 +17,7 @@ const MS = Object.freeze({
   SECRET_PROPERTY: 'MINI_STORE_API_SECRET',
   MAX_CLOCK_SKEW_SECONDS: 300,
   NONCE_TTL_SECONDS: 360,
-  MAX_REQUEST_BYTES: 180000,
+  MAX_REQUEST_BYTES: 14000000,
   MAX_WRITE_CELLS: 50000
 });
 
@@ -154,6 +154,14 @@ function dispatch_(action, data, spreadsheetId) {
         return updateById_(spreadsheet, data);
       });
 
+    case 'uploadDriveFile':
+      return withScriptLock_(function() {
+        return uploadDriveFile_(data);
+      });
+
+    case 'privateDriveFile':
+      return readPrivateDriveFile_(data);
+
     default:
       throw new Error('Unknown operation.');
   }
@@ -202,6 +210,68 @@ function updateById_(spreadsheet, data) {
     return { updated: true, row: rowIndex + 1 };
   }
   return { updated: false };
+}
+
+function uploadDriveFile_(data) {
+  const publicFolderId = String(PropertiesService.getScriptProperties().getProperty('MINI_STORE_DRIVE_PUBLIC_FOLDER_ID') || '');
+  const privateFolderId = String(PropertiesService.getScriptProperties().getProperty('MINI_STORE_DRIVE_PRIVATE_FOLDER_ID') || '');
+  if (!publicFolderId || !privateFolderId || publicFolderId === privateFolderId) {
+    throw new Error('Set different public and private Drive folder IDs in Script Properties.');
+  }
+  const isPrivate = data.private === true;
+  const folder = DriveApp.getFolderById(isPrivate ? privateFolderId : publicFolderId);
+  if (isPrivate) {
+    const access = folder.getSharingAccess();
+    if (access === DriveApp.Access.ANYONE || access === DriveApp.Access.ANYONE_WITH_LINK) {
+      throw new Error('Private Drive folder is publicly shared. Remove public sharing before uploading payment slips.');
+    }
+  }
+
+  const name = String(data.name || 'upload');
+  const mimeType = String(data.mimeType || '');
+  const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+  if (allowed.indexOf(mimeType) === -1) throw new Error('Unsupported file type.');
+  const base64 = String(data.base64 || '');
+  if (!base64 || base64.length > 11500000) throw new Error('File is empty or too large.');
+  const bytes = Utilities.base64Decode(base64);
+  const blob = Utilities.newBlob(bytes, mimeType, name);
+  const file = folder.createFile(blob);
+  try {
+    if (!isPrivate) file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  } catch (error) {
+    try { file.setTrashed(true); } catch (cleanupError) {}
+    throw new Error('Unable to enable public link sharing for product images. Check Google Workspace sharing policy.');
+  }
+  return {
+    fileId: file.getId(),
+    name: file.getName(),
+    mimeType: file.getMimeType(),
+    url: isPrivate ? '' : 'https://drive.google.com/uc?export=view&id=' + encodeURIComponent(file.getId())
+  };
+}
+
+function readPrivateDriveFile_(data) {
+  const privateFolderId = String(PropertiesService.getScriptProperties().getProperty('MINI_STORE_DRIVE_PRIVATE_FOLDER_ID') || '');
+  const fileId = String(data.fileId || '');
+  if (!privateFolderId || !fileId) throw new Error('Private Drive folder or file ID is missing.');
+  const file = DriveApp.getFileById(fileId);
+  let belongsToPrivateFolder = false;
+  const parents = file.getParents();
+  while (parents.hasNext()) {
+    if (parents.next().getId() === privateFolderId) belongsToPrivateFolder = true;
+  }
+  if (!belongsToPrivateFolder) throw new Error('Private file does not belong to the configured private folder.');
+
+  const access = file.getSharingAccess();
+  if (access === DriveApp.Access.ANYONE || access === DriveApp.Access.ANYONE_WITH_LINK) {
+    throw new Error('This file has public sharing enabled. Private file access was blocked.');
+  }
+  const blob = file.getBlob();
+  return {
+    name: file.getName(),
+    mimeType: blob.getContentType() || file.getMimeType(),
+    base64: Utilities.base64Encode(blob.getBytes())
+  };
 }
 
 function normalizeRows_(input) {
@@ -300,6 +370,7 @@ function safeErrorMessage_(error) {
  */
 function generateMiniStoreApiSecret() {
   const secret = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+  PropertiesService.getScriptProperties().setProperty(MS.SECRET_PROPERTY, secret);
   Logger.log('MINI_STORE_API_SECRET=' + secret);
   return secret;
 }
@@ -314,7 +385,20 @@ function testMiniStoreDatabase() {
   if (!id) throw new Error('Set Script Property MINI_STORE_SPREADSHEET_ID first.');
   if (secret.length < 32) throw new Error('Set Script Property MINI_STORE_API_SECRET to a random secret of at least 32 characters.');
   const spreadsheet = SpreadsheetApp.openById(id);
+  const publicFolderId = String(props.getProperty('MINI_STORE_DRIVE_PUBLIC_FOLDER_ID') || '');
+  const privateFolderId = String(props.getProperty('MINI_STORE_DRIVE_PRIVATE_FOLDER_ID') || '');
+  if (!publicFolderId || !privateFolderId || publicFolderId === privateFolderId) {
+    throw new Error('Set different MINI_STORE_DRIVE_PUBLIC_FOLDER_ID and MINI_STORE_DRIVE_PRIVATE_FOLDER_ID Script Properties.');
+  }
+  const publicFolder = DriveApp.getFolderById(publicFolderId);
+  const privateFolder = DriveApp.getFolderById(privateFolderId);
+  const privateAccess = privateFolder.getSharingAccess();
+  if (privateAccess === DriveApp.Access.ANYONE || privateAccess === DriveApp.Access.ANYONE_WITH_LINK) {
+    throw new Error('Private Drive folder must not be publicly shared.');
+  }
   Logger.log('Connected to spreadsheet: ' + spreadsheet.getName() + ' (' + spreadsheet.getId() + ')');
   Logger.log('Sheets: ' + spreadsheet.getSheets().length);
+  Logger.log('Public assets folder: ' + publicFolder.getName());
+  Logger.log('Private slips folder: ' + privateFolder.getName());
   return true;
 }
