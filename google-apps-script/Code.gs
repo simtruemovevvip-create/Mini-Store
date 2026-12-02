@@ -429,9 +429,19 @@ function testMiniStoreDatabase() {
   if (privateAccess === DriveApp.Access.ANYONE || privateAccess === DriveApp.Access.ANYONE_WITH_LINK) {
     throw new Error('Private Drive folder must not be publicly shared.');
   }
+
+  const publicProbe = publicFolder.createFile(Utilities.newBlob('Mini Store permission check', 'text/plain', '.mini-store-public-probe.txt'));
+  try {
+    publicProbe.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  } finally {
+    publicProbe.setTrashed(true);
+  }
+  const privateProbe = privateFolder.createFile(Utilities.newBlob('Mini Store private permission check', 'text/plain', '.mini-store-private-probe.txt'));
+  privateProbe.setTrashed(true);
+
   Logger.log('Connected to spreadsheet: ' + spreadsheet.getName() + ' (' + spreadsheet.getId() + ')');
   Logger.log('Sheets: ' + spreadsheet.getSheets().length);
-  Logger.log('Public assets folder: ' + publicFolder.getName());
-  Logger.log('Private slips folder: ' + privateFolder.getName());
+  Logger.log('Public assets folder: ' + publicFolder.getName() + ' (public link sharing allowed)');
+  Logger.log('Private slips folder: ' + privateFolder.getName() + ' (not public)');
   return true;
 }
