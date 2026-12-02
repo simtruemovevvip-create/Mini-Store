@@ -123,7 +123,13 @@ try {
             $publicFolder = (string)AppConfig::get('DRIVE_PUBLIC_FOLDER_ID', '');
             $privateFolder = (string)AppConfig::get('DRIVE_PRIVATE_FOLDER_ID', '');
             $databaseConfigured = $serviceAccount !== '' && is_file($serviceAccount) && $spreadsheetId !== '';
-            $driveConfigured = $publicFolder !== '' && $privateFolder !== '';
+            $driveAuthMode = (string)AppConfig::get('GOOGLE_DRIVE_AUTH_MODE', 'service_account');
+            $oauthDriveConfigured = $driveAuthMode !== 'oauth' || (
+                (string)AppConfig::get('GOOGLE_DRIVE_OAUTH_CLIENT_ID', '') !== '' &&
+                (string)AppConfig::get('GOOGLE_DRIVE_OAUTH_CLIENT_SECRET', '') !== '' &&
+                (string)AppConfig::get('GOOGLE_DRIVE_OAUTH_REFRESH_TOKEN', '') !== ''
+            );
+            $driveConfigured = $publicFolder !== '' && $privateFolder !== '' && $oauthDriveConfigured;
             $hasUsers = false;
             $connectionOk = false;
             $connectionMessage = '';
@@ -143,7 +149,9 @@ try {
             if (!$spreadsheetId) $missing[] = 'GOOGLE_SPREADSHEET_ID';
             if (!$publicFolder) $missing[] = 'DRIVE_PUBLIC_FOLDER_ID';
             if (!$privateFolder) $missing[] = 'DRIVE_PRIVATE_FOLDER_ID';
+            if ($driveAuthMode === 'oauth' && !$oauthDriveConfigured) $missing[] = 'GOOGLE_DRIVE_OAUTH_CREDENTIALS';
             api_json(['ok'=>true,'data'=>[
+                'drive_auth_mode'=>$driveAuthMode,
                 'configured'=>$connectionOk && $driveConfigured,
                 'database_configured'=>$databaseConfigured,
                 'database_connected'=>$connectionOk,
@@ -313,6 +321,10 @@ try {
                     throw new RuntimeException('บัญชี Google ที่เชื่อมต่อไม่มีสิทธิ์ Editor/Contributor ในโฟลเดอร์ Drive ที่เลือก');
                 }
             }
+            $publicCanShare = $publicFolder->getCapabilities()?->getCanShare() ?? false;
+            if (!$publicCanShare) {
+                throw new RuntimeException('บัญชี Google นี้ไม่มีสิทธิ์เปิดการแชร์รูปสินค้าแบบสาธารณะในโฟลเดอร์ Public กรุณาใช้ OAuth/Shared Drive ที่อนุญาตการแชร์ภายนอก หรือปรับนโยบาย Google Workspace');
+            }
             if ($driveAuthMode === 'service_account') {
                 if (!$publicFolder->getDriveId() || !$privateFolder->getDriveId()) {
                     throw new RuntimeException('Service Account ไม่มีพื้นที่เก็บไฟล์ใน My Drive ส่วนตัว กรุณาใช้โฟลเดอร์ใน Google Shared Drive หรือเปลี่ยนเป็นโหมดเชื่อมต่อ Google Drive ผ่าน OAuth');
@@ -392,7 +404,18 @@ try {
         // The Vercel token is used only for this request; it is never written to storage or logs.
         unset($input['vercel_token']);
         $envPath = '/v10/projects/' . rawurlencode($projectId) . '/env?upsert=true&teamId=' . rawurlencode($teamId);
-        setup_vercel_request('POST', $envPath, $vercelToken, $environment);
+        $environmentSaved = 0;
+        foreach ($environment as $environmentVariable) {
+            try {
+                setup_vercel_request('POST', $envPath, $vercelToken, $environmentVariable);
+                $environmentSaved++;
+            } catch (Throwable $environmentError) {
+                throw new RuntimeException(
+                    'บันทึก Environment Variables ได้ ' . $environmentSaved . ' จาก ' . count($environment) .
+                    ' รายการ ก่อนเกิดข้อผิดพลาด: ' . $environmentError->getMessage()
+                );
+            }
+        }
         unset($_SESSION['google_drive_oauth_pending']);
         if ($driveAuthMode === 'oauth') unset($_SESSION['google_drive_oauth']);
 
@@ -419,7 +442,7 @@ try {
             'service_account_email'=>(string)$credentialData['client_email'],
             'created_tabs'=>$schemaResult['created_tabs'] ?? [],
             'total_tabs'=>$schemaResult['total_tabs'] ?? 0,
-            'environment_variables_saved'=>count($environment),
+            'environment_variables_saved'=>$environmentSaved,
             'deployment_triggered'=>$deploymentUrl !== '',
             'deployment_url'=>$deploymentUrl !== '' ? 'https://' . $deploymentUrl : '',
             'deployment_message'=>$deploymentError
