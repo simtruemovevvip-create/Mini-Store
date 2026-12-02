@@ -73,11 +73,22 @@ function setup_vercel_request(string $method, string $path, string $token, ?arra
     if ($response === false) throw new RuntimeException('เชื่อมต่อ Vercel API ไม่สำเร็จ: ' . $curlError);
     $data = json_decode((string)$response, true);
     if ($status < 200 || $status >= 300) {
-        $message = (string)($data['error']['message'] ?? $data['message'] ?? '');
-        if ($status === 401) $message = 'Vercel Access Token ไม่ถูกต้องหรือหมดอายุ';
-        elseif ($status === 403) $message = 'Token นี้ไม่มีสิทธิ์จัดการ Environment Variables หรือ Deploy โปรเจกต์นี้';
-        elseif ($status === 404) $message = 'ไม่พบ Vercel Project หรือ Team ที่กำหนด';
-        elseif ($message === '') $message = 'Vercel API ตอบกลับ HTTP ' . $status;
+        $apiMessage = (string)($data['error']['message'] ?? $data['message'] ?? '');
+        $apiCode = (string)($data['error']['code'] ?? $data['code'] ?? '');
+        $endpoint = (string)(parse_url($path, PHP_URL_PATH) ?: $path);
+        if ($status === 401) {
+            $message = 'Vercel Access Token ไม่ถูกต้อง หมดอายุ หรือถูกเพิกถอน';
+        } elseif ($status === 403) {
+            $message = 'Vercel ปฏิเสธสิทธิ์ (HTTP 403) ที่ ' . $endpoint . '. ตรวจสิทธิ์ Token และ Team';
+        } elseif ($status === 404) {
+            $message = 'Vercel API หา resource ไม่พบ (HTTP 404) ที่ ' . $endpoint .
+                ($apiCode !== '' ? ' [' . $apiCode . ']' : '') .
+                ($apiMessage !== '' ? ': ' . $apiMessage : '') .
+                '. โปรเจกต์อาจมีอยู่ แต่ Token อาจไม่มีสิทธิ์ใน Team หรือ endpoint นี้ไม่พบ resource';
+        } else {
+            $message = $apiMessage !== '' ? $apiMessage : 'Vercel API ตอบกลับ HTTP ' . $status;
+            $message .= ' (' . $endpoint . ')';
+        }
         throw new RuntimeException($message);
     }
     return is_array($data) ? $data : [];
@@ -245,8 +256,17 @@ try {
             throw new RuntimeException('ยังไม่ได้กำหนดข้อมูลเชื่อมต่อโปรเจกต์ Vercel ให้ครบ');
         }
 
-        // Verify the Vercel token before doing Google setup work.
-        setup_vercel_request('GET', '/v2/user', $vercelToken);
+        // Verify token, team membership and exact project access before testing Google.
+        $vercelUser = setup_vercel_request('GET', '/v2/user', $vercelToken);
+        $projectPath = '/v9/projects/' . rawurlencode($projectId) . '?teamId=' . rawurlencode($teamId);
+        $vercelProject = setup_vercel_request('GET', $projectPath, $vercelToken);
+        if (($vercelProject['id'] ?? '') !== $projectId) {
+            throw new RuntimeException('Token ผ่านการยืนยันตัวตนแล้ว แต่ Vercel API ไม่ยืนยัน Project ID ที่กำหนด กรุณาตรวจว่า Token มีสิทธิ์เข้าถึง Team นี้');
+        }
+        $projectAccountId = (string)($vercelProject['accountId'] ?? '');
+        if ($projectAccountId !== '' && $projectAccountId !== $teamId) {
+            throw new RuntimeException('Project นี้อยู่ภายใต้ Team ID คนละทีมกับค่าที่ตั้งไว้ กรุณาแก้ VERCEL_TEAM_ID ให้ตรงกับเจ้าของ Project');
+        }
 
         @set_time_limit(180);
         $driveAuthMode = strtolower(trim((string)($input['drive_auth_mode'] ?? 'service_account')));
