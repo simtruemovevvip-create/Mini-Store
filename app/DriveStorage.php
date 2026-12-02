@@ -1,18 +1,32 @@
 <?php
 declare(strict_types=1);
 
-use Google\Client;
-use Google\Service\Drive;
-use Google\Service\Drive\DriveFile;
-use Google\Service\Drive\Permission;
+use Google\\Client;
+use Google\\Service\\Drive;
+use Google\\Service\\Drive\\DriveFile;
+use Google\\Service\\Drive\\Permission;
 
 final class DriveStorage
 {
-    private Drive $api;
+    private ?Drive $api = null;
+    private ?SheetsStore $appsScriptBridge = null;
+    private bool $useAppsScript = false;
     private int $maxBytes;
 
     public function __construct()
     {
+        $this->maxBytes = (int)AppConfig::get('MAX_UPLOAD_BYTES', '8388608');
+        $backend = strtolower((string)AppConfig::get(
+            'GOOGLE_DRIVE_BACKEND',
+            AppConfig::get('GOOGLE_SHEETS_BACKEND', 'google_api') === 'apps_script' ? 'apps_script' : 'google_api'
+        ));
+
+        if ($backend === 'apps_script') {
+            $this->useAppsScript = true;
+            $this->appsScriptBridge = new SheetsStore();
+            return;
+        }
+
         $client = new Client();
         $client->setApplicationName(AppConfig::get('PLATFORM_NAME', 'Mini Store'));
         $client->setScopes([Drive::DRIVE]);
@@ -38,7 +52,6 @@ final class DriveStorage
         }
 
         $this->api = new Drive($client);
-        $this->maxBytes = (int)AppConfig::get('MAX_UPLOAD_BYTES', '8388608');
     }
 
     public function upload(array $file, bool $private): array
@@ -53,12 +66,32 @@ final class DriveStorage
         if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
             throw new InvalidArgumentException('รองรับเฉพาะไฟล์ JPG, PNG และ WEBP');
         }
-        $folderId = AppConfig::get($private ? 'DRIVE_PRIVATE_FOLDER_ID' : 'DRIVE_PUBLIC_FOLDER_ID');
-        if (!$folderId) throw new RuntimeException('ยังไม่ได้กำหนด Google Drive folder ID');
 
         $safeName = preg_replace('/[^a-zA-Z0-9._-]/', '-', basename((string)$file['name']));
+        $storedName = date('Ymd-His') . '-' . bin2hex(random_bytes(4)) . '-' . $safeName;
+
+        if ($this->useAppsScript) {
+            $bytes = file_get_contents($file['tmp_name']);
+            if ($bytes === false) throw new RuntimeException('อ่านไฟล์ที่อัปโหลดไม่สำเร็จ');
+            $created = $this->appsScriptBridge->uploadDriveFile(
+                $storedName,
+                $mime,
+                base64_encode($bytes),
+                $private
+            );
+            return [
+                'file_id' => (string)($created['fileId'] ?? ''),
+                'name' => (string)($created['name'] ?? $storedName),
+                'url' => $private ? '' : (string)($created['url'] ?? ''),
+                'sha256' => hash_file('sha256', $file['tmp_name']),
+                'mime' => $mime
+            ];
+        }
+
+        $folderId = AppConfig::get($private ? 'DRIVE_PRIVATE_FOLDER_ID' : 'DRIVE_PUBLIC_FOLDER_ID');
+        if (!$folderId) throw new RuntimeException('ยังไม่ได้กำหนด Google Drive folder ID');
         $metadata = new DriveFile([
-            'name' => date('Ymd-His') . '-' . bin2hex(random_bytes(4)) . '-' . $safeName,
+            'name' => $storedName,
             'mimeType' => $mime,
             'parents' => [$folderId]
         ]);
@@ -86,6 +119,16 @@ final class DriveStorage
 
     public function privateImage(string $fileId): array
     {
+        if ($this->useAppsScript) {
+            $file = $this->appsScriptBridge->privateDriveFile($fileId);
+            $bytes = base64_decode((string)($file['base64'] ?? ''), true);
+            if ($bytes === false) throw new RuntimeException('ได้รับไฟล์ส่วนตัวจาก Google Drive ไม่ถูกต้อง');
+            return [
+                'data' => $bytes,
+                'mime' => (string)($file['mimeType'] ?? 'application/octet-stream')
+            ];
+        }
+
         $response = $this->api->files->get($fileId, ['alt' => 'media', 'supportsAllDrives' => true]);
         $body = $response->getBody();
         return ['data' => $body->getContents(), 'mime' => $body->getHeaderLine('Content-Type') ?: 'application/octet-stream'];
