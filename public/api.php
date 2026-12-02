@@ -129,18 +129,28 @@ try {
             ]);
         }
         if ($action === 'setup-status') {
+            $backend = strtolower((string)AppConfig::get('GOOGLE_SHEETS_BACKEND', 'google_api'));
             $serviceAccount = (string)AppConfig::get('GOOGLE_SERVICE_ACCOUNT_JSON', '');
+            $serviceAccountReady = $serviceAccount !== '' && is_file($serviceAccount);
             $spreadsheetId = (string)AppConfig::get('GOOGLE_SPREADSHEET_ID', '');
-            $publicFolder = (string)AppConfig::get('DRIVE_PUBLIC_FOLDER_ID', '');
-            $privateFolder = (string)AppConfig::get('DRIVE_PRIVATE_FOLDER_ID', '');
-            $databaseConfigured = $serviceAccount !== '' && is_file($serviceAccount) && $spreadsheetId !== '';
+            $appsScriptUrl = (string)AppConfig::get('GOOGLE_APPS_SCRIPT_URL', '');
+            $appsScriptSecret = (string)AppConfig::get('GOOGLE_APPS_SCRIPT_SECRET', '');
+            $appsScriptConfigured = $appsScriptUrl !== '' && strlen($appsScriptSecret) >= 32 && $spreadsheetId !== '';
+            $databaseConfigured = $backend === 'apps_script'
+                ? $appsScriptConfigured
+                : ($serviceAccountReady && $spreadsheetId !== '');
+
             $driveAuthMode = (string)AppConfig::get('GOOGLE_DRIVE_AUTH_MODE', 'service_account');
             $oauthDriveConfigured = $driveAuthMode !== 'oauth' || (
                 (string)AppConfig::get('GOOGLE_DRIVE_OAUTH_CLIENT_ID', '') !== '' &&
                 (string)AppConfig::get('GOOGLE_DRIVE_OAUTH_CLIENT_SECRET', '') !== '' &&
                 (string)AppConfig::get('GOOGLE_DRIVE_OAUTH_REFRESH_TOKEN', '') !== ''
             );
-            $driveConfigured = $publicFolder !== '' && $privateFolder !== '' && $oauthDriveConfigured;
+            $driveCredentialConfigured = $driveAuthMode === 'oauth' ? $oauthDriveConfigured : $serviceAccountReady;
+            $publicFolder = (string)AppConfig::get('DRIVE_PUBLIC_FOLDER_ID', '');
+            $privateFolder = (string)AppConfig::get('DRIVE_PRIVATE_FOLDER_ID', '');
+            $driveConfigured = $publicFolder !== '' && $privateFolder !== '' && $driveCredentialConfigured;
+
             $hasUsers = false;
             $connectionOk = false;
             $connectionMessage = '';
@@ -151,17 +161,25 @@ try {
                     $connectionOk = true;
                     $hasUsers = count($db->all('Users')) > 0;
                 } catch (Throwable $connectionError) {
-                    $connectionMessage = 'เชื่อม Google Sheets ไม่สำเร็จ กรุณาตรวจสอบ ID, สิทธิ์แชร์ และเปิด Google Sheets API';
+                    $connectionMessage = 'เชื่อม Google Sheets ไม่สำเร็จ: ' . $connectionError->getMessage();
                 }
             }
             $tokenReady = strlen((string)AppConfig::get('APP_SETUP_TOKEN', '')) >= 32;
             $missing = [];
-            if (!$serviceAccount || !is_file($serviceAccount)) $missing[] = 'GOOGLE_SERVICE_ACCOUNT_JSON';
-            if (!$spreadsheetId) $missing[] = 'GOOGLE_SPREADSHEET_ID';
+            if ($backend === 'apps_script') {
+                if (!$appsScriptUrl) $missing[] = 'GOOGLE_APPS_SCRIPT_URL';
+                if (strlen($appsScriptSecret) < 32) $missing[] = 'GOOGLE_APPS_SCRIPT_SECRET (อย่างน้อย 32 ตัวอักษร)';
+                if (!$spreadsheetId) $missing[] = 'GOOGLE_SPREADSHEET_ID';
+            } else {
+                if (!$serviceAccountReady) $missing[] = 'GOOGLE_SERVICE_ACCOUNT_JSON';
+                if (!$spreadsheetId) $missing[] = 'GOOGLE_SPREADSHEET_ID';
+            }
             if (!$publicFolder) $missing[] = 'DRIVE_PUBLIC_FOLDER_ID';
             if (!$privateFolder) $missing[] = 'DRIVE_PRIVATE_FOLDER_ID';
             if ($driveAuthMode === 'oauth' && !$oauthDriveConfigured) $missing[] = 'GOOGLE_DRIVE_OAUTH_CREDENTIALS';
+            if ($driveAuthMode !== 'oauth' && !$serviceAccountReady) $missing[] = 'GOOGLE_SERVICE_ACCOUNT_JSON_FOR_DRIVE';
             api_json(['ok'=>true,'data'=>[
+                'sheets_backend'=>$backend,
                 'drive_auth_mode'=>$driveAuthMode,
                 'configured'=>$connectionOk && $driveConfigured,
                 'database_configured'=>$databaseConfigured,
