@@ -48,6 +48,13 @@ try {
                     'name'=>AppConfig::get('PLATFORM_NAME','Mini Store'),
                     'currency'=>AppConfig::get('APP_CURRENCY','THB'),
                     'currency_symbol'=>AppConfig::get('APP_CURRENCY_SYMBOL','฿')
+                ],
+                'payment'=>[
+                    'bank_name'=>AppConfig::get('PLATFORM_BANK_NAME',''),
+                    'account_name'=>AppConfig::get('PLATFORM_BANK_ACCOUNT_NAME',''),
+                    'account_no'=>AppConfig::get('PLATFORM_BANK_ACCOUNT_NO',''),
+                    'promptpay_id'=>AppConfig::get('PLATFORM_PROMPTPAY_ID',''),
+                    'qr_image_url'=>AppConfig::get('PLATFORM_QR_IMAGE_URL','')
                 ]
             ]);
         }
